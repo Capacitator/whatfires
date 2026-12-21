@@ -1,4 +1,4 @@
-"""Run whatruns over many repos and print how noisy it is.
+"""Run whatfires over many repos and print how noisy it is.
 
     python3 tools/sample_run.py ~/code/*/        # your own clones, read-only
 """
@@ -10,7 +10,7 @@ import sys
 worst = collections.Counter()
 highs = []
 for d in sys.argv[1:]:
-    out = subprocess.run([sys.executable, "-m", "whatruns", d, "--json"], capture_output=True, text=True).stdout
+    out = subprocess.run([sys.executable, "-m", "whatfires", d, "--json"], capture_output=True, text=True).stdout
     try:
         r = json.loads(out)
     except ValueError:

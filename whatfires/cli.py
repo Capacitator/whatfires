@@ -12,7 +12,7 @@ from .scan import Scanner
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
-        prog="whatruns",
+        prog="whatfires",
         description="Show what a repo will run when you open, install or build it. Never executes anything from the repo.")
     ap.add_argument("path", nargs="?", default=".", help="folder to inspect (default: current folder)")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
@@ -21,12 +21,12 @@ def main(argv=None) -> int:
     ap.add_argument("--no-color", action="store_true")
     ap.add_argument("--color", action="store_true", help="force colour even when piped")
     ap.add_argument("--max-files", type=int, default=20000)
-    ap.add_argument("--version", action="version", version=f"whatruns {__version__}")
+    ap.add_argument("--version", action="version", version=f"whatfires {__version__}")
     a = ap.parse_args(argv)
     try:
         report = Scanner(a.path, a.max_files).run()
     except NotADirectoryError:
-        print(f"whatruns: not a folder: {a.path}", file=sys.stderr)
+        print(f"whatfires: not a folder: {a.path}", file=sys.stderr)
         return 2
     if a.json:
         print(render_json(report))

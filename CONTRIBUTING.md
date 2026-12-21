@@ -5,14 +5,14 @@ Small, boring, well-tested changes are the best kind.
 ## Setup
 
 ```bash
-git clone https://github.com/Capacitator/whatruns && cd whatruns
+git clone https://github.com/Capacitator/whatfires && cd whatfires
 python3 -m unittest discover -s tests -v     # no dependencies, Python 3.10+
-python3 -m whatruns examples/fake-interview-repo
+python3 -m whatfires examples/fake-interview-repo
 ```
 
 ## Adding a detector (the most useful contribution)
 
-1. Write a method in `whatruns/scan.py` named after the place it looks at (`def vscode_tasks`, `def mcp`...)
+1. Write a method in `whatfires/scan.py` named after the place it looks at (`def vscode_tasks`, `def mcp`...)
    and wire it into the `run()` dispatch.
 2. Report with `self.add(severity, when, rule, title, path, line, detail, snippet)`.
    `when` is one of `open`, `install`, `build`, `commit`, `shell`: *when does this thing run?*

@@ -1,4 +1,4 @@
-"""Turn real `whatruns --color` output into docs/demo.svg (no dependencies).
+"""Turn real `whatfires --color` output into docs/demo.svg (no dependencies).
 
     python3 tools/render_svg.py examples/fake-interview-repo docs/demo.svg
 """
@@ -9,8 +9,8 @@ import sys
 
 COL = {"1;31": "#ff6b6b", "1;33": "#ffd166", "2": "#8b949e", "1": "#f0f6fc", "1;32": "#56d364"}
 path, out = sys.argv[1], sys.argv[2]
-cmd = f"$ whatruns {path}"
-text = subprocess.run([sys.executable, "-m", "whatruns", path, "--color"], capture_output=True, text=True).stdout
+cmd = f"$ whatfires {path}"
+text = subprocess.run([sys.executable, "-m", "whatfires", path, "--color"], capture_output=True, text=True).stdout
 lines = [("\033[2m" + cmd + "\033[0m")] + text.rstrip().split("\n")
 # keep the picture a sensible size: drop the long absolute path line
 lines = [re.sub(r"/\S*/(examples/)", r"\1", l) for l in lines]

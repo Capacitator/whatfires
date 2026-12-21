@@ -3,7 +3,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "whatruns"
+name = "whatfires"
 version = "0.1.0"
 description = "See what a repo will run when you open, install or build it, before you do."
 readme = "README.md"
@@ -14,7 +14,7 @@ classifiers = ["License :: OSI Approved :: MIT License", "Programming Language :
 dependencies = []
 
 [project.scripts]
-whatruns = "whatruns.cli:main"
+whatfires = "whatfires.cli:main"
 
 [tool.setuptools]
-packages = ["whatruns"]
+packages = ["whatfires"]

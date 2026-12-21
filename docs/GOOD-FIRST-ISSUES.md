@@ -18,7 +18,7 @@ Keep it quiet for `apt-get install`. Docs entry in WHAT-IT-CHECKS.md.
 **Labels:** good first issue
 A third renderer next to `render_text` and `render_json` in `report.py`. No colour codes, tables allowed.
 
-## 5. Read `.whatruns-ignore` to silence known findings
+## 5. Read `.whatfires-ignore` to silence known findings
 **Labels:** good first issue
 One `rule:path` per line. Needs a test and a README paragraph. Important for using it in CI on your own repo.
 
@@ -36,8 +36,8 @@ Put it in `docs/README.<lang>.md`, keep code blocks in English, link it from the
 
 ## 9. Real-world false-positive report
 **Labels:** help wanted, detection
-Run `whatruns` on 5 popular repos you know and open an issue for each `high` or surprising `medium`. This is the best way to improve it.
+Run `whatfires` on 5 popular repos you know and open an issue for each `high` or surprising `medium`. This is the best way to improve it.
 
 ## 10. Add a `pre-commit` hook definition (`.pre-commit-hooks.yaml`)
 **Labels:** good first issue
-So other repos can run `whatruns` in CI the same way this one does.
+So other repos can run `whatfires` in CI the same way this one does.

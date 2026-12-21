@@ -4,9 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from whatruns.cli import main
-from whatruns.scan import Scanner
-from whatruns.text import analyze_text, load_jsonc, strip_jsonc
+from whatfires.cli import main
+from whatfires.scan import Scanner
+from whatfires.text import analyze_text, load_jsonc, strip_jsonc
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -204,7 +204,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(main([str(REPO / "examples" / "fake-interview-repo"), "--fail-on", "high", "--json"]), 1)
 
     def test_own_source_is_clean(self):
-        self.assertEqual(Scanner(str(REPO / "whatruns")).run().findings, [])
+        self.assertEqual(Scanner(str(REPO / "whatfires")).run().findings, [])
 
     def test_bad_path(self):
         self.assertEqual(main(["/definitely/not/here"]), 2)

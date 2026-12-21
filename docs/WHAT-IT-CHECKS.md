@@ -1,4 +1,4 @@
-# What whatruns checks
+# What whatfires checks
 
 `when` = when the thing fires. Severity: **high** = a normal project would not do this, **medium** = worth reading, **info** = normal, shown so you know it exists.
 
@@ -36,7 +36,7 @@
 The command analyser flags: download piped into an interpreter, encoded PowerShell, persistence
 (cron, launchd, schtasks, systemd, Run keys), `rm -rf ~`, credential/wallet paths, plain downloads,
 base64 decoding, `eval`/`new Function`/`iex`, raw IP URLs, `sudo`, `chmod +x`, background processes, and
-throw-away hosts (paste sites, webhooks, tunnels). See `COMMAND_RULES` in `whatruns/text.py`.
+throw-away hosts (paste sites, webhooks, tunnels). See `COMMAND_RULES` in `whatfires/text.py`.
 
 ## Not covered (yet)
 

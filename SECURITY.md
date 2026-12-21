@@ -1,6 +1,6 @@
 # Security
 
-`whatruns` reads files and never executes them. If you find a way to make it execute, import or
+`whatfires` reads files and never executes them. If you find a way to make it execute, import or
 leak anything from a folder it scans (path tricks, symlinks, huge files, parser crashes), please
 open a private security advisory on GitHub instead of a public issue.
 

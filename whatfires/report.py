@@ -22,7 +22,7 @@ def render_text(report: Report, color: bool = False, min_severity: str = "info")
         return f"{COLORS[name]}{s}{COLORS['reset']}" if color else s
 
     shown = [f for f in report.findings if SEV_RANK[f.severity] >= SEV_RANK[min_severity]]
-    out = [c("bold", f"whatruns: {report.root}"), c("dim", f"{report.files_seen} files looked at, nothing was executed"), ""]
+    out = [c("bold", f"whatfires: {report.root}"), c("dim", f"{report.files_seen} files looked at, nothing was executed"), ""]
     if not shown:
         out.append(c("green", "Nothing in this folder runs by itself on open, install or build that this tool knows about."))
         out.append(c("dim", "That is not a guarantee: it only checks the places listed in docs/WHAT-IT-CHECKS.md."))

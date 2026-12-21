@@ -1,15 +1,15 @@
-# whatruns
+# whatfires
 
 **See what a repo will run when you open it, install it or build it. Before you do.**
 
-![whatruns output on the demo repo](docs/demo.svg)
+![whatfires output on the demo repo](docs/demo.svg)
 
 You got a "coding test" from a recruiter, or you cloned a project from a tutorial. Before you press
 *Trust* in VS Code, run `npm install`, or start an AI coding agent in the folder, run:
 
 ```bash
-pip install git+https://github.com/Capacitator/whatruns     # or just run it from a checkout:
-whatruns .                       # python3 -m whatruns /path/to/repo
+pip install git+https://github.com/Capacitator/whatfires     # or just run it from a checkout:
+whatfires .                       # python3 -m whatfires /path/to/repo
 ```
 
 It lists every place in the folder that can execute code, **grouped by when it fires**: when you
@@ -17,7 +17,7 @@ It lists every place in the folder that can execute code, **grouped by when it f
 It only reads files. It never runs, imports or evaluates anything from the folder.
 
 - Python 3.10+, standard library only, no network, works offline.
-- Exit code for scripts: `whatruns . --fail-on high` returns 1 if anything high is found.
+- Exit code for scripts: `whatfires . --fail-on high` returns 1 if anything high is found.
 - `--json` for tools, `--min medium` to hide the quiet stuff.
 
 ## Why this exists
@@ -36,7 +36,7 @@ Opening a folder is no longer a safe act:
 - Plus the old classics: npm `postinstall`, `setup.py`, git hooks, devcontainers.
 
 Existing tools mostly scan *packages* from a registry (e.g. [GuardDog](https://github.com/DataDog/guarddog)).
-`whatruns` looks at *the folder you just cloned* and answers one question in plain words: **what runs, and when?**
+`whatfires` looks at *the folder you just cloned* and answers one question in plain words: **what runs, and when?**
 More background and how the idea was chosen: [docs/EVIDENCE.md](docs/EVIDENCE.md).
 
 ## What it looks like
@@ -98,11 +98,11 @@ If you have a safe sample or a report with file contents, an issue or PR is very
 
 ```bash
 git clone https://example.com/some/repo.git     # cloning alone does not run the repo's code
-python3 /path/to/whatruns/ repo                 # read the report first
+python3 /path/to/whatfires/ repo                 # read the report first
 code repo                                       # only then open it in an editor
 ```
 
-As a pre-flight in CI for your own repo: `whatruns . --fail-on high` (about a quarter of the sample above has at least one medium, so start with high).
+As a pre-flight in CI for your own repo: `whatfires . --fail-on high` (about a quarter of the sample above has at least one medium, so start with high).
 
 ## Develop
 
@@ -113,9 +113,5 @@ python3 tools/render_svg.py examples/fake-interview-repo docs/demo.svg   # regen
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). New detectors are the best contribution, and the ones in
 [docs/GOOD-FIRST-ISSUES.md](docs/GOOD-FIRST-ISSUES.md) are a good place to start.
-
-## Name
-
-Not related to the *WhatRuns* browser extension, which identifies the technologies a website uses.
 
 MIT licensed.
