@@ -6,7 +6,7 @@ Small, boring, well-tested changes are the best kind.
 
 ```bash
 git clone https://github.com/Capacitator/whatruns && cd whatruns
-python3 -m unittest discover -s tests -v     # no dependencies, Python 3.9+
+python3 -m unittest discover -s tests -v     # no dependencies, Python 3.10+
 python3 -m whatruns examples/fake-interview-repo
 ```
 

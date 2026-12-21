@@ -8,14 +8,15 @@ You got a "coding test" from a recruiter, or you cloned a project from a tutoria
 *Trust* in VS Code, run `npm install`, or start an AI coding agent in the folder, run:
 
 ```bash
-python3 whatruns/ .          # or: python3 -m whatruns /path/to/repo
+pip install git+https://github.com/Capacitator/whatruns     # or just run it from a checkout:
+whatruns .                       # python3 -m whatruns /path/to/repo
 ```
 
 It lists every place in the folder that can execute code, **grouped by when it fires**: when you
 *open* the folder, when you *install* dependencies, when you *build/test*, when you *commit*.
 It only reads files. It never runs, imports or evaluates anything from the folder.
 
-- Python 3.9+, standard library only, no network, works offline.
+- Python 3.10+, standard library only, no network, works offline.
 - Exit code for scripts: `whatruns . --fail-on high` returns 1 if anything high is found.
 - `--json` for tools, `--min medium` to hide the quiet stuff.
 
@@ -23,14 +24,15 @@ It only reads files. It never runs, imports or evaluates anything from the folde
 
 Opening a folder is no longer a safe act:
 
-- **Fake job interviews.** Trend Micro's March 2026 write-up of the "Contagious Interview" campaign counted 750+
+- **Fake job interviews.** Trend Micro's analysis of the "Void Dokkaebi" fake-interview campaign (published April 2026) counted 750+
   infected repos and 500+ malicious VS Code task files that run on folder open
   ([Trend Micro](https://www.trendmicro.com/en_us/research/26/d/void-dokkaebi-uses-fake-job-interview-lure-to-spread-malware-via-code-repositories.html)).
   The payloads were sometimes hidden inside fake font and image files.
-- **AI coding tools.** Check Point showed that `.claude/settings.json` hooks and `.mcp.json` servers in a cloned
-  repo could run commands or leak API keys just by starting the tool there (CVE-2025-59536, CVE-2026-21852;
-  [Check Point Research](https://research.checkpoint.com/2026/rce-and-api-token-exfiltration-through-claude-code-project-files/)).
-  Both are fixed, but "the config in the repo is trusted" is a pattern every editor and agent shares.
+- **AI coding tools.** Check Point Research showed that project files in a cloned repo (`.claude/settings.json` hooks,
+  `.mcp.json` servers, an `ANTHROPIC_BASE_URL` override) could run commands or leak an API key when someone opened the folder
+  in Claude Code (CVE-2025-59536 and CVE-2026-21852, plus a hooks advisory; see
+  [their write-up](https://research.checkpoint.com/2026/rce-and-api-token-exfiltration-through-claude-code-project-files/)).
+  These are fixed, but "the config in the repo is trusted" is a pattern every editor and agent shares.
 - Plus the old classics: npm `postinstall`, `setup.py`, git hooks, devcontainers.
 
 Existing tools mostly scan *packages* from a registry (e.g. [GuardDog](https://github.com/DataDog/guarddog)).
@@ -39,7 +41,7 @@ More background and how the idea was chosen: [docs/EVIDENCE.md](docs/EVIDENCE.md
 
 ## What it looks like
 
-Real output on the harmless demo repo in [`examples/fake-interview-repo`](examples/fake-interview-repo)
+Output (abridged) on the harmless demo repo in [`examples/fake-interview-repo`](examples/fake-interview-repo)
 (every URL there is `.invalid` or a documentation IP, and nothing in it is ever executed):
 
 ```text
@@ -58,7 +60,7 @@ Runs when you INSTALL dependencies (npm/pip/yarn ...)
          runs scripts/setup.js; scripts/setup.js: reads credential, browser or crypto-wallet locations; ...
 ```
 
-It follows `node setup.js`-style commands one step into files that ship in the repo, so the report shows what the script does, not just that it exists.
+It follows `node setup.js`, `npm run x` and `cd dir && node y` one or two steps into files that ship in the repo, so the report shows what the script does, not just that it exists.
 
 ## What it checks
 
@@ -69,20 +71,20 @@ Cargo configs, `.gitmodules`, fake font/image files that are really text, code h
 and active hooks or exec options inside a copied `.git` folder.
 Full list with severities: [docs/WHAT-IT-CHECKS.md](docs/WHAT-IT-CHECKS.md).
 
-## How noisy is it? (measured, not guessed)
+## How noisy is it?
 
-I ran it on 171 well-known open-source repos already cloned on one machine (Python libs, CLI tools, web apps):
+I ran it on 168 well-known open-source repos that happened to be cloned on one machine (Python libraries, CLI tools, web apps):
 
-| result | repos |
+| highest finding | repos |
 |---|---|
-| highest finding is **high** | 1 (a repo whose two `.woff2` "fonts" are really saved 404 error text, so a true catch) |
-| highest finding is **medium** | 35 (mostly git dependencies, custom registries, hook-style configs) |
-| nothing above info | 135 |
+| **high** | 1 (two `.woff2` "fonts" that are really saved 404 error text, a true catch) |
+| **medium** | 44 (mostly git dependencies, custom registries, devcontainer or hook configs) |
+| info or nothing | 123 |
 
-It is a sample from one person's disk, not a benchmark. It says nothing about how many malicious repos it
-catches: I did not have real malware to test on and did not download any. The tests use synthetic
-files built from the *techniques* described in public reports. If you have a safe sample or a report with
-file contents, an issue or PR is very welcome.
+That is one person's disk, not a benchmark, and the list is not published. Run `python3 tools/sample_run.py <your clones>` to measure it on your own.
+It says nothing about how much real malware it catches: I did not download any. The tests use synthetic files
+built from the *techniques* in public reports, plus hostile-input tests (huge files, symlinks, escape codes, bad JSON).
+If you have a safe sample or a report with file contents, an issue or PR is very welcome.
 
 ## Limits (please read)
 
@@ -100,7 +102,7 @@ python3 /path/to/whatruns/ repo                 # read the report first
 code repo                                       # only then open it in an editor
 ```
 
-As a pre-flight in CI for your own repo (it should stay quiet): `python3 -m whatruns . --fail-on medium`.
+As a pre-flight in CI for your own repo: `whatruns . --fail-on high` (about a quarter of the sample above has at least one medium, so start with high).
 
 ## Develop
 
@@ -111,5 +113,9 @@ python3 tools/render_svg.py examples/fake-interview-repo docs/demo.svg   # regen
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). New detectors are the best contribution, and the ones in
 [docs/GOOD-FIRST-ISSUES.md](docs/GOOD-FIRST-ISSUES.md) are a good place to start.
+
+## Name
+
+Not related to the *WhatRuns* browser extension, which identifies the technologies a website uses.
 
 MIT licensed.
