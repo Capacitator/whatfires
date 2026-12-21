@@ -1,0 +1,41 @@
+"""Command line entry point."""
+from __future__ import annotations
+
+import argparse
+import sys
+
+from . import __version__
+from .model import SEVERITIES, SEV_RANK
+from .report import render_json, render_text
+from .scan import Scanner
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="whatruns",
+        description="Show what a repo will run when you open, install or build it. Never executes anything from the repo.")
+    ap.add_argument("path", nargs="?", default=".", help="folder to inspect (default: current folder)")
+    ap.add_argument("--json", action="store_true", help="machine-readable output")
+    ap.add_argument("--min", choices=SEVERITIES, default="info", dest="min_sev", help="hide findings below this level")
+    ap.add_argument("--fail-on", choices=SEVERITIES, help="exit 1 if any finding is at or above this level")
+    ap.add_argument("--no-color", action="store_true")
+    ap.add_argument("--color", action="store_true", help="force colour even when piped")
+    ap.add_argument("--max-files", type=int, default=20000)
+    ap.add_argument("--version", action="version", version=f"whatruns {__version__}")
+    a = ap.parse_args(argv)
+    try:
+        report = Scanner(a.path, a.max_files).run()
+    except NotADirectoryError:
+        print(f"whatruns: not a folder: {a.path}", file=sys.stderr)
+        return 2
+    if a.json:
+        print(render_json(report))
+    else:
+        print(render_text(report, color=(a.color or sys.stdout.isatty()) and not a.no_color, min_severity=a.min_sev))
+    if a.fail_on and any(SEV_RANK[f.severity] >= SEV_RANK[a.fail_on] for f in report.findings):
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
