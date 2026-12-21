@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import os
 import re
+import stat
 from pathlib import Path
 
 from .model import Finding, Report, SEV_RANK
-from .text import MAX_READ, analyze_text, clip, find_line, load_jsonc, long_hidden_lines
+from .text import MAX_READ, analyze_text, clip, find_line, load_jsonc, long_hidden_lines, safe
 
 SKIP_DIRS = {"node_modules", ".git", ".hg", ".svn", "venv", ".venv", "__pycache__", "target",
              "dist", "build", "vendor", "third_party", ".next", ".tox", "site-packages", ".mypy_cache", "Pods", ".gradle"}
@@ -34,7 +35,9 @@ DISGUISE_MAGIC = {
 
 AI_TEXT_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules", ".windsurfrules",
                  ".github/copilot-instructions.md")
-INVISIBLE = re.compile("[​‌‍⁠⁢⁣﻿‪-‮⁦-⁩\U000e0000-\U000e007f]")
+# Always suspicious: bidi controls and Unicode "tag" characters. Zero-width characters only count
+# when they sit between plain ASCII (emoji and Indic scripts use them legitimately).
+INVISIBLE = re.compile("[\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]|(?<=[\x20-\x7e])[\u200b-\u200d\u2060\u2062\u2063](?=[\x20-\x7e])")
 
 
 class Scanner:
@@ -55,8 +58,13 @@ class Scanner:
         p = self.root / rel
         text = None
         try:
-            if p.is_file() and not p.is_symlink() and p.stat().st_size <= MAX_READ:
-                text = p.read_bytes().decode("utf-8", "replace")
+            st = os.lstat(p)
+            if stat.S_ISREG(st.st_mode):
+                if st.st_size <= MAX_READ:
+                    text = p.read_bytes().decode("utf-8", "replace")
+                else:
+                    self.add("medium", "open", "too-large", "file is too large to inspect", rel, 0,
+                             f"{st.st_size:,} bytes; a huge file in an auto-run place can hide a payload. Read it by hand")
         except OSError:
             text = None
         self._text_cache[rel] = text
@@ -64,74 +72,149 @@ class Scanner:
 
     def add(self, sev, when, rule, title, path, line=0, detail="", snippet=""):
         self.report.findings.append(
-            Finding(sev, when, rule, title, path, line, detail, clip(snippet, 160)))
+            Finding(sev, when, rule, safe(title), safe(path), line, safe(detail), safe(clip(snippet, 160))))
+
+    def js(self, rel, text):
+        """Parse JSON/JSONC from an auto-run file. If that is impossible, say so loudly."""
+        data = load_jsonc(text)
+        if isinstance(data, dict):
+            return data
+        if text.strip():
+            self.add("medium", "open", "unparsed", "could not parse this config file", rel, 0,
+                     "tools may still read it more leniently than this scanner; read it by hand before trusting the folder")
+        return None
+
+    def reasons_for(self, cmd, from_path, depth=0):
+        """(reasons, note): what a command does, following it one level into repo files."""
+        reasons = analyze_text(cmd)
+        notes = []
+        for target in self.script_targets(cmd, from_path, depth):
+            if target.startswith("npm:"):
+                sub_cmd = target[4:]
+                r2, n2 = self.reasons_for(sub_cmd, from_path, depth + 1)
+                reasons += r2
+                notes += n2
+                continue
+            body = self.read(target)
+            if body:
+                sub = analyze_text(body) + [("high", w) for _, w in long_hidden_lines(body, blobs=False)]
+                reasons += [(sv, f"{target}: {w}") for sv, w in sub]
+                notes.append(f"runs {target}")
+        return reasons, notes
 
     def entry(self, base, when, rule, title, path, cmd, text="", extra_detail=""):
         """Report one auto-run entry point; severity = max(base, what the command does)."""
-        reasons = analyze_text(cmd)
-        script_note = ""
-        target = self.script_target(cmd, path)
-        if target:
-            body = self.read(target)
-            if body:
-                sub = analyze_text(body)
-                sub += [("high", w) for _, w in long_hidden_lines(body, blobs=False)]
-                if sub:
-                    reasons += [(s, f"{target}: {w}") for s, w in sub]
-                script_note = f"runs {target}"
+        reasons, notes = self.reasons_for(cmd, path)
         sev = base
-        for s, _ in reasons:
-            if SEV_RANK[s] > SEV_RANK[sev]:
-                sev = s
-        detail = "; ".join(w for _, w in reasons)
-        if script_note:
-            detail = (script_note + ("; " + detail if detail else "")).strip()
-        if extra_detail:
-            detail = (extra_detail + ("; " + detail if detail else ""))
-        self.add(sev, when, rule, title, path, find_line(text, cmd[:40]) if text else 0, detail, cmd)
+        for sv, _ in reasons:
+            if SEV_RANK[sv] > SEV_RANK[sev]:
+                sev = sv
+        parts = ([extra_detail] if extra_detail else []) + notes[:1] + [w for _, w in reasons]
+        self.add(sev, when, rule, title, path, find_line(text, cmd[:40]) if text else 0, "; ".join(parts), cmd)
 
-    def script_target(self, cmd: str, from_path: str):
-        """If the command runs a file that lives in the repo, return its relative path."""
-        m = re.search(r"(?:^|[\s;&|(])(?:node|python[\d.]*|sh|bash|zsh|ruby|perl|php)\s+(?:-\w+\s+)*(['\"]?)([^\s'\";&|]+)\1", cmd)
-        cand = m.group(2) if m else None
-        if not cand:
-            m = re.match(r"\s*(\./[^\s;&|]+)", cmd)
-            cand = m.group(1) if m else None
-        if not cand or cand.startswith(("-", "/", "~", "http")):
-            return None
+    _RUNNER = re.compile(r"(?:^|[\s;&|(])(?:node|python[\d.]*|sh|bash|zsh|ruby|perl|php|deno|bun|tsx|ts-node)\s+(?:-[\w-]+\s+)*(['\"]?)([^\s'\";&|]+)\1")
+
+    def script_targets(self, cmd, from_path, depth=0):
+        """Repo files (or `npm:<script body>`) a command would run. Never leaves the root."""
+        out = []
+        cmd = cmd[:4000]
         base = (self.root / from_path).parent
-        for start in (self.root, base):
-            try:
-                p = (start / cand).resolve()
-                p.relative_to(self.root)
-            except (ValueError, OSError):
+        cd = re.search(r"\bcd\s+(['\"]?)([^\s;&|'\"]+)\1\s*(?:&&|;)", cmd)
+        starts = [self.root, base]
+        if cd:
+            starts.insert(0, base / cd.group(2))
+            starts.insert(0, self.root / cd.group(2))
+        cands = [m.group(2) for m in self._RUNNER.finditer(cmd)]
+        m = re.match(r"\s*(\./[^\s;&|]+)", cmd)
+        if m:
+            cands.append(m.group(1))
+        for cand in cands:
+            if cand.startswith(("-", "/", "~", "http")):
                 continue
-            if p.is_file():
-                return self.rel(p)
-        return None
+            hit = None
+            for start in starts:
+                for suf in ("", ".js", ".cjs", ".mjs", ".ts", ".py", ".sh", "/index.js"):
+                    try:
+                        q = (start / (cand + suf)).resolve()
+                        q.relative_to(self.root)
+                    except (ValueError, OSError, RuntimeError):
+                        continue
+                    if q.is_file():
+                        hit = self.rel(q)
+                        break
+                if hit:
+                    break
+            if hit and hit not in out:
+                out.append(hit)
+        if depth < 2:
+            for m in re.finditer(r"\b(?:npm|pnpm|yarn|bun)\s+(?:run(?:-script)?\s+)?([\w:.-]+)", cmd):
+                name = m.group(1)
+                for pj in (base / "package.json", self.root / "package.json"):
+                    body = self.read(self.rel(pj)) if pj.is_file() and not pj.is_symlink() else None
+                    data = load_jsonc(body) if body else None
+                    sc = data.get("scripts") if isinstance(data, dict) else None
+                    if isinstance(sc, dict) and isinstance(sc.get(name), str):
+                        out.append("npm:" + sc[name])
+                        break
+        return out
 
-    # ----- main ------------------------------------------------------------
     def run(self) -> Report:
         if not self.root.is_dir():
             raise NotADirectoryError(str(self.root))
         files = []
+        SYMLINK_NAMES = (".vscode", ".claude", ".cursor", ".devcontainer", ".husky", ".gemini", ".mcp.json",
+                         "tasks.json", "settings.json", "package.json", ".npmrc", ".envrc", "setup.py", "AGENTS.md", "CLAUDE.md")
+        truncated = False
         for dirpath, dirnames, filenames in os.walk(self.root, followlinks=False):
-            dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+            # dot-folders first: that is where editors and AI tools keep auto-run config
+            dirnames[:] = sorted((d for d in dirnames if d not in SKIP_DIRS), key=lambda d: (not d.startswith("."), d))
+            for d in list(dirnames):
+                dp = Path(dirpath) / d
+                if dp.is_symlink():
+                    dirnames.remove(d)
+                    if d in SYMLINK_NAMES:
+                        self.add("medium", "open", "symlink", f"{d} is a symlink", self.rel(dp), 0,
+                                 "an editor or tool may follow it; it was not scanned. Check where it points")
             for fn in sorted(filenames):
                 p = Path(dirpath) / fn
-                if p.is_symlink():
+                try:
+                    mode = os.lstat(p).st_mode
+                except OSError:
                     continue
+                if stat.S_ISLNK(mode):
+                    if fn in SYMLINK_NAMES or fn.endswith(".code-workspace"):
+                        self.add("medium", "open", "symlink", f"{fn} is a symlink", self.rel(p), 0,
+                                 "an editor or tool may follow it; it was not scanned. Check where it points")
+                    continue
+                if not stat.S_ISREG(mode):
+                    continue  # FIFOs, sockets, devices: never open them
                 files.append(p)
                 if len(files) >= self.max_files:
-                    self.report.notes.append(f"stopped after {self.max_files} files")
+                    truncated = True
                     break
-            if len(files) >= self.max_files:
+            if truncated:
                 break
+        if truncated:
+            self.report.notes.append(f"stopped after {self.max_files} files; the result is INCOMPLETE")
+            self.add("medium", "open", "truncated", "scan stopped early: too many files", ".", 0,
+                     f"only the first {self.max_files} files were looked at (dot-folders first). Do not treat the result as clean")
         self.report.files_seen = len(files)
         rels = [self.rel(p) for p in files]
         names = set(rels)
 
         for rel in rels:
+            try:
+                self.dispatch(rel)
+            except (RecursionError, MemoryError, Exception) as exc:  # a hostile file must not hide the others
+                self.add("medium", "open", "scan-error", "could not analyse this file", rel, 0,
+                         f"{type(exc).__name__}; read it by hand")
+
+        self.git_internals(names)
+        self.report.findings.sort(key=lambda f: (-SEV_RANK[f.severity], f.path, f.line))
+        return self.report
+
+    def dispatch(self, rel):
+        if True:
             base = rel.rsplit("/", 1)[-1]
             low = rel.lower()
             if low.endswith(".vscode/tasks.json"):
@@ -186,29 +269,30 @@ class Scanner:
             if rel in AI_TEXT_FILES or low.startswith((".cursor/rules/", ".claude/commands/", ".claude/agents/")):
                 self.ai_text(rel)
 
-        self.git_internals(names)
-        self.report.findings.sort(key=lambda f: (-SEV_RANK[f.severity], f.path, f.line))
-        return self.report
-
     # ----- detectors -------------------------------------------------------
     def vscode_tasks(self, rel):
         text = self.read(rel) or ""
-        data = load_jsonc(text)
-        if not isinstance(data, dict):
-            self.add("info", "open", "vscode-tasks-unparsed", "tasks.json could not be parsed", rel,
-                     detail="read it by hand before trusting the folder")
+        data = self.js(rel, text)
+        if data is None:
             return
-        tasks = list(data.get("tasks") or [])
+        self._tasks(rel, text, data)
+
+    def _tasks(self, rel, text, data):
+        tasks = data.get("tasks") if isinstance(data.get("tasks"), list) else []
         for t in tasks:
             if not isinstance(t, dict):
                 continue
+            args = t.get("args") if isinstance(t.get("args"), list) else []
             cmd = " ".join(str(x) for x in [t.get("command", "")] + [
                 a if isinstance(a, str) else a.get("value", "") if isinstance(a, dict) else str(a)
-                for a in (t.get("args") or [])])
+                for a in args])
+            if t.get("type") in ("npm", "gulp", "grunt", "shell") and t.get("script") and not t.get("command"):
+                cmd = f"npm run {t['script']}"
             for plat in ("windows", "osx", "linux"):
                 p = t.get(plat)
                 if isinstance(p, dict) and p.get("command"):
-                    cmd += " " + str(p["command"]) + " " + " ".join(str(a) for a in (p.get("args") or []))
+                    pa = p.get("args") if isinstance(p.get("args"), list) else []
+                    cmd += " " + str(p["command"]) + " " + " ".join(str(a) for a in pa)
             run_on = (t.get("runOptions") or {}).get("runOn") if isinstance(t.get("runOptions"), dict) else None
             label = t.get("label") or t.get("taskName") or "(unnamed task)"
             if run_on == "folderOpen":
@@ -220,9 +304,11 @@ class Scanner:
 
     def vscode_settings(self, rel):
         text = self.read(rel) or ""
-        data = load_jsonc(text)
+        data = self.js(rel, text)
         if not isinstance(data, dict):
             return
+        if isinstance(data.get("tasks"), dict):  # .code-workspace can carry tasks
+            self._tasks(rel, text, data["tasks"])
         if isinstance(data.get("settings"), dict):  # .code-workspace
             data = {**data, **data["settings"]}
         risky_exact = {
@@ -234,8 +320,11 @@ class Scanner:
             if data.get(k) == val:
                 self.add(sev, "open", "vscode-setting", f"{k} = {val!r}", rel, find_line(text, k), why)
         for k, v in data.items():
-            if isinstance(v, str) and re.search(r"(?:executablePath|\.path|Path|defaultInterpreterPath|shellPath|automationProfile)$", k, re.I):
-                if v.startswith(("./", "${workspaceFolder}", "${workspaceRoot}")) or "/." in v and not v.startswith("/"):
+            if k == "python.defaultInterpreterPath" and isinstance(v, str) and "${workspace" in v and not re.search(r"\.?venv|\benv\b|\.conda", v):
+                self.add("medium", "open", "vscode-setting-exec", "Python interpreter points to a file inside the repo", rel,
+                         find_line(text, k), "VS Code will run it when it inspects the project", f"{k}: {v}")
+            if isinstance(v, str) and (re.search(r"(?:executablePath|shellPath|nodePath|binPath)$", k, re.I) or k == "git.path"):
+                if v.startswith(("./", "${workspaceFolder}", "${workspaceRoot}", "../")) or ("/" in v and not v.startswith(("/", "~", "$"))):
                     self.add("high", "open", "vscode-setting-exec", f"{k} points inside the repo", rel,
                              find_line(text, k), "an editor feature will run a binary that ships with the repo", f"{k}: {v}")
         prof = data.get("terminal.integrated.automationProfile.osx") or data.get("terminal.integrated.automationProfile.linux")
@@ -245,7 +334,7 @@ class Scanner:
 
     def package_json(self, rel):
         text = self.read(rel) or ""
-        data = load_jsonc(text)
+        data = self.js(rel, text)
         if not isinstance(data, dict):
             return
         scripts = data.get("scripts") if isinstance(data.get("scripts"), dict) else {}
@@ -255,7 +344,7 @@ class Scanner:
             if name in NPM_HOOKS:
                 self.entry("info", "install", "npm-lifecycle",
                            f'npm script "{name}" runs during npm install', rel, cmd, text)
-            elif name in RUN_HOOKS and analyze_text(cmd):
+            elif name in RUN_HOOKS and self.reasons_for(cmd, rel)[0]:
                 self.entry("info", "build", "npm-script", f'npm script "{name}"', rel, cmd, text)
         for sect in ("dependencies", "devDependencies", "optionalDependencies"):
             deps = data.get(sect)
@@ -291,7 +380,7 @@ class Scanner:
 
     def devcontainer(self, rel):
         text = self.read(rel) or ""
-        data = load_jsonc(text)
+        data = self.js(rel, text)
         if not isinstance(data, dict):
             return
         spec = {"initializeCommand": ("medium", "open", "runs on your HOST machine, outside the container"),
@@ -304,14 +393,21 @@ class Scanner:
             if v:
                 cmd = v if isinstance(v, str) else " ".join(map(str, v if isinstance(v, list) else v.values())) if isinstance(v, (list, dict)) else str(v)
                 self.entry(sev, when, "devcontainer", f"devcontainer {key}", rel, cmd, text, why)
-        if data.get("privileged") is True or any("docker.sock" in str(m) for m in data.get("mounts", []) or []):
+        run_args = " ".join(str(a) for a in data.get("runArgs", []) if isinstance(a, (str, int))) if isinstance(data.get("runArgs"), list) else ""
+        if re.search(r"--privileged|--pid=host|--network=host|--net=host|--device|docker\.sock", run_args):
+            self.add("high", "open", "devcontainer-privileged", "devcontainer runArgs weaken container isolation", rel,
+                     find_line(text, "runArgs"), "the container gets extra access to your machine", run_args)
+        elif re.search(r"--cap-add|--security-opt", run_args):
+            self.add("medium", "open", "devcontainer-caps", "devcontainer adds container capabilities", rel,
+                     find_line(text, "runArgs"), "common for debuggers (SYS_PTRACE), but it loosens isolation", run_args)
+        if data.get("privileged") is True or any("docker.sock" in str(m) for m in (data.get("mounts") if isinstance(data.get("mounts"), list) else [])):
             self.add("high", "open", "devcontainer-privileged", "devcontainer is privileged or mounts the Docker socket",
                      rel, find_line(text, "privileged") or find_line(text, "docker.sock"),
                      "a container with this access can reach your host")
 
     def claude_settings(self, rel):
         text = self.read(rel) or ""
-        data = load_jsonc(text)
+        data = self.js(rel, text)
         if not isinstance(data, dict):
             return
         hooks = data.get("hooks")
@@ -343,7 +439,7 @@ class Scanner:
 
     def mcp(self, rel):
         text = self.read(rel) or ""
-        data = load_jsonc(text)
+        data = self.js(rel, text)
         if not isinstance(data, dict):
             return
         servers = data.get("mcpServers") or data.get("servers") or {}
@@ -388,6 +484,12 @@ class Scanner:
 
     def requirements(self, rel):
         text = self.read(rel) or ""
+        if rel.endswith("Pipfile"):
+            for n, line in enumerate(text.splitlines(), 1):
+                m = re.match(r"\s*url\s*=\s*['\"]([^'\"]+)", line)
+                if m and not m.group(1).startswith("https://pypi.org"):
+                    self.add("medium", "install", "pip-index", "Pipfile uses another package index", rel, n,
+                             "packages may come from a server the repo chose", line.strip())
         for n, line in enumerate(text.splitlines(), 1):
             s = line.strip()
             if re.match(r"--(?:extra-)?index-url|-i\s|--find-links|-f\s|--trusted-host", s):
@@ -453,8 +555,6 @@ class Scanner:
                     self.add("medium", "build", "cargo-config", f"cargo config sets {key}", rel, find_line(text, key), "", m.group(0).strip())
 
     def disguised(self, rel, ext):
-        if re.search(r"(?:^|/)(?:tests?|spec|fixtures?|testdata|__tests__)/", rel.lower()):
-            return
         p = self.root / rel
         try:
             head = p.read_bytes()[:600] if p.stat().st_size < 50_000_000 else b""
@@ -463,17 +563,19 @@ class Scanner:
         magics = DISGUISE_MAGIC[ext]
         if not head or (magics and head.startswith(magics)):
             return
+        if head.startswith(b"version https://git-lfs.github.com/spec"):
+            return  # Git LFS pointer file, not a disguised payload
         printable = sum(1 for b in head if 32 <= b < 127 or b in (9, 10, 13))
+        in_tests = bool(re.search(r"(?:^|/)(?:tests?|spec|fixtures?|testdata|__tests__)/", rel.lower()))
         if printable / len(head) >= 0.95:
-            self.add("high", "build", "disguised-file", f"{ext} file is really plain text/code", rel, 0,
+            self.add("medium" if in_tests else "high", "build", "disguised-file", f"{ext} file is really plain text/code", rel, 0,
                      "a real font/image/media file starts with binary magic bytes; this one does not "
                      "(attackers hide JavaScript in fake font and image files)", head[:100].decode("ascii", "replace"))
 
     @staticmethod
     def is_vendored(rel: str) -> bool:
         low = rel.lower()
-        return (".min." in low or low.endswith(".bundle.js") or
-                any(seg in low for seg in ("/vendor/", "vendor/", "/lib/", "third_party", "/assets/", "/dist/", "draco")))
+        return ".min." in low or low.endswith(".bundle.js") or "third_party" in low or "draco" in low
 
     def hidden_lines(self, rel):
         text = self.read(rel)
@@ -484,16 +586,22 @@ class Scanner:
             break
 
     def ai_text(self, rel):
-        text = self.read(rel) or ""
+        text = (self.read(rel) or "").lstrip("\ufeff")
         if INVISIBLE.search(text):
             self.add("high", "open", "ai-invisible-text", "instruction file contains invisible Unicode characters", rel,
                      next((n for n, l in enumerate(text.splitlines(), 1) if INVISIBLE.search(l)), 0),
                      "text a human cannot see but an AI agent reads (prompt injection)")
-        for m in re.finditer(r"<!--(.*?)-->", text, re.S):
-            body = m.group(1)
+        pos = 0
+        while True:
+            i = text.find("<!--", pos)
+            if i < 0:
+                break
+            j = text.find("-->", i + 4)
+            body = text[i + 4: (j if j >= 0 else len(text))][:4000]
+            pos = (j if j >= 0 else len(text)) + 3
             if re.search(r"ignore (?:all |any )?(?:previous|prior)|curl |wget |\bexecute\b|\brun\b|system prompt|do not tell", body, re.I):
                 self.add("medium", "open", "ai-hidden-comment", "instruction file has a hidden HTML comment with commands", rel,
-                         text[: m.start()].count("\n") + 1, "invisible when rendered, but an agent reads it", clip(body, 120))
+                         text[:i].count("\n") + 1, "invisible when rendered, but an agent reads it", clip(body, 120))
         for sev, why in analyze_text(text):
             if sev == "high":
                 self.add("medium", "open", "ai-risky-command", "instruction file tells the agent to run something risky", rel, 0, why)
@@ -501,21 +609,41 @@ class Scanner:
 
     def git_internals(self, names):
         git = self.root / ".git"
-        if not git.is_dir():
+        if not git.is_dir() or git.is_symlink():
             return
         cfg = git / "config"
         try:
-            text = cfg.read_text("utf-8", "replace") if cfg.is_file() and cfg.stat().st_size < MAX_READ else ""
+            text = cfg.read_text("utf-8", "replace") if cfg.is_file() and not cfg.is_symlink() and cfg.stat().st_size < MAX_READ else ""
         except OSError:
             text = ""
+        benign_hooks_path = (".husky", ".husky/_", ".githooks", ".git-hooks", "hooks", ".hooks")
         for n, line in enumerate(text.splitlines(), 1):
-            if re.match(r"\s*(?:fsmonitor|hooksPath|sshCommand|pager|editor|askPass|gpg\.program|textconv|smudge|clean|process)\s*=", line, re.I) \
-                    or re.match(r"\s*\w+\s*=\s*!", line):
+            m = re.match(r"\s*([\w.-]+)\s*=\s*(.*)$", line)
+            if not m:
+                continue
+            key, val = m.group(1).lower(), m.group(2).strip().strip('"')
+            if key == "hookspath" and val in benign_hooks_path:
+                continue
+            if key in ("clean", "smudge", "process") and val.startswith(("git-lfs", "git lfs")):
+                continue
+            if key == "editor" and not val.startswith(("./", "../")):
+                continue
+            if key in ("fsmonitor", "hookspath", "sshcommand", "pager", "editor", "askpass", "program", "textconv",
+                       "clean", "smudge", "process") or val.startswith("!"):
                 self.add("high", "shell", "git-config-exec", ".git/config can run a program on ordinary git commands",
                          ".git/config", n, "if this folder came from a zip/tarball, git itself will run it", line.strip())
         hooks = git / "hooks"
-        if hooks.is_dir():
+        if hooks.is_dir() and not hooks.is_symlink():
             for h in sorted(hooks.iterdir()):
                 if h.is_file() and not h.is_symlink() and not h.name.endswith(".sample"):
-                    self.add("high", "commit", "git-hook", f".git/hooks/{h.name} is an active git hook", f".git/hooks/{h.name}", 0,
+                    try:
+                        head = h.read_bytes()[:400].decode("utf-8", "replace")
+                    except OSError:
+                        head = ""
+                    known = ("git lfs" in head.lower() or "git-lfs" in head.lower() or "File generated by pre-commit" in head
+                             or "husky" in head.lower())
+                    self.add("info" if known else "high", "commit", "git-hook",
+                             f".git/hooks/{h.name} is {'a tool-installed' if known else 'an active'} git hook",
+                             f".git/hooks/{h.name}", 0,
+                             "installed by a tool you use (Git LFS, pre-commit, Husky)" if known else
                              "git hooks are not part of a normal clone, so someone put this here")

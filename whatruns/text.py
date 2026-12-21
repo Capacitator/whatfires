@@ -81,8 +81,8 @@ COMMAND_RULES = [
      "high", "installs something that survives a reboot (persistence)"),
     (re.compile(r"rm\s+-[a-z]*r[a-z]*f?\s+(?:~|\$HOME|/)(?:\s|$|/\*)", re.I),
      "high", "recursively deletes your home or root folder"),
-    (re.compile(r"(?:\.ssh\b|id_rsa|id_ed25519|\.aws/credentials|\.npmrc|\.netrc|Keychains|Login Data|Local State|"
-                r"cookies\.sqlite|wallet\.dat|metamask|exodus|phantom|keystore|\.config/gcloud|\.kube/config)", re.I),
+    (re.compile(r"(?:\.ssh/(?:id_|config|authorized)|id_rsa|id_ed25519|\.aws/credentials|\.netrc|Keychains|Login Data|"
+                r"cookies\.sqlite|wallet\.dat|metamask|Application Support/Exodus|\.config/gcloud/(?:credentials|application_default))", re.I),
      "high", "reads credential, browser or crypto-wallet locations"),
     (re.compile(r"(?:curl|wget|iwr|invoke-webrequest|irm)\b[^\n]*https?://", re.I),
      "medium", "downloads something from the network"),
@@ -90,7 +90,7 @@ COMMAND_RULES = [
      "medium", "decodes base64 data (often used to hide a payload)"),
     (re.compile(r"(?<![\w.])eval\s*\(|\bnew\s+Function\s*\(|\bexec\s*\(\s*(?:base64|zlib|marshal|compile)|Invoke-Expression|\biex\s", re.I),
      "medium", "evaluates a string as code"),
-    (re.compile(r"https?://\d{1,3}(?:\.\d{1,3}){3}"),
+    (re.compile(r"https?://(?!(?:127|10|0)\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.)\d{1,3}(?:\.\d{1,3}){3}"),
      "medium", "talks to a raw IP address instead of a domain name"),
     (re.compile(r"\bsudo\b"), "medium", "asks for root (sudo)"),
     (re.compile(r"\bchmod\s+\+?[0-7]*x"), "medium", "makes a file executable and likely runs it"),
@@ -103,8 +103,13 @@ _URL = re.compile(r"https?://[^\s'\"<>)]+", re.I)
 def analyze_text(text: str) -> list:
     """Return [(severity, reason)] for a command line or a script body. Deduplicated."""
     seen, out = set(), []
+    # Bound the work per line so one giant hostile line cannot stall the scan (regex backtracking).
+    lines = [ln[:3000] for ln in text.split("\n")[:20000]]
+    text = "\n".join(lines)
     for rx, sev, why in COMMAND_RULES:
-        if rx.search(text) and why not in seen:
+        if why in seen:
+            continue
+        if any(rx.search(ln) for ln in lines):
             seen.add(why)
             out.append((sev, why))
     low = text.lower()
@@ -113,12 +118,26 @@ def analyze_text(text: str) -> list:
     return out
 
 
+_RUN_WS = re.compile(r"[ \t]{80,}")
+_TAIL_CODE = re.compile(r"require|eval|exec|child_process|import |https?:|fetch|base64|Function|system|curl|spawn|atob|process\.|os\.|subprocess|__import__")
+
+
 def long_hidden_lines(text: str, blobs: bool = True):
     """Yield (line_no, why) for lines that hide code far to the right or are huge blobs."""
-    for n, line in enumerate(text.splitlines(), 1):
-        m = re.search(r"\S[ \t]{80,}(\S.*)$", line) if len(line) > 150 else None
-        if m and re.search(r"require|eval|exec|child_process|import |https?:|fetch|base64|Function|system|curl|spawn|atob", m.group(1)):
-            yield n, "code hidden after a long run of spaces/tabs (scrolls off screen)"
-        elif blobs and len(line) > 2000 and not line.lstrip().startswith(("{", "[", "<")):
-            if re.search(r"[A-Za-z0-9+/=]{1500,}", line) or line.count("\\x") > 200 or line.count("\\u") > 200:
+    for n, line in enumerate(text.split("\n")[:200000], 1):
+        if len(line) > 150:
+            m = _RUN_WS.search(line)
+            if m and m.start() > 0 and _TAIL_CODE.search(line[m.end(): m.end() + 4000]):
+                yield n, "code hidden after a long run of spaces/tabs (scrolls off screen)"
+                continue
+        if blobs and len(line) > 2000 and not line.lstrip().startswith(("{", "[", "<")):
+            if re.search(r"[A-Za-z0-9+/=]{1500,}", line[:200000]) or line.count("\\x") > 200 or line.count("\\u") > 200:
                 yield n, "huge encoded blob on a single line"
+
+
+_CTRL = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+
+
+def safe(s) -> str:
+    """Make repo-controlled text printable: no escape codes, no newlines that fake output lines."""
+    return _CTRL.sub(lambda m: "\\x%02x" % ord(m.group()), str(s))
