@@ -4,9 +4,10 @@
 
 ![demo](demo.svg)
 
-Un reclutador te envía un repositorio para una «prueba técnica». Un desconocido te envía un proyecto de código abierto para que lo pruebes. Antes de abrirlo en tu editor o ejecutar `npm install`, quieres saber una cosa: **¿qué se ejecutará por sí solo, y cuándo?**
+Te llegó una prueba técnica de un reclutador, o clonaste un proyecto de un tutorial.
+Antes de pulsar «confiar» en tu editor o ejecutar `npm install`, quieres saber una cosa: **¿qué se ejecutará por sí solo, y cuándo?**
 
-whatfires lee los archivos de configuración en los que un repositorio puede ocultar la ejecución automática de código (tareas del editor, scripts de instalación, hooks de git, plugins de compilación, servidores MCP) y te lo cuenta en lenguaje sencillo, ordenado por el momento en que se dispara.
+whatfires lee los archivos de configuración que disparan la ejecución automática de código (tareas del editor, scripts de instalación, hooks de git, plugins de compilación, servidores MCP) y te lo cuenta en lenguaje sencillo, ordenado por el momento en que se dispara.
 
 ```
 $ python3 -m whatfires ./interview-task
@@ -19,11 +20,12 @@ HIGH  install  package.json:8        npm runs this script on install (preinstall
 2 findings (2 high, 0 medium, 0 low). Nothing was executed.
 ```
 
-whatfires nunca ejecuta, importa ni evalúa nada del repositorio que escanea. Solo lee archivos como texto. Sin dependencias, sin llamadas de red, solo la biblioteca estándar de Python 3.10+.
+Nunca ejecuta, importa ni evalúa nada del repositorio que escanea. Solo lee archivos como texto. Sin dependencias, sin llamadas de red, solo la biblioteca estándar de Python 3.10+.
 
 ## Por qué existe
 
-La mayoría de los escáneres buscan vulnerabilidades en el código de una aplicación. Esta herramienta busca otra cosa: código que se ejecutará en tu máquina antes de que decidas ejecutarlo. Esa es la forma habitual de las estafas de «entrevista de trabajo» y de los repositorios envenenados:
+La mayoría de los escáneres buscan vulnerabilidades en el código de una aplicación.
+Esta herramienta busca otra cosa: código que se ejecutará en tu máquina antes de que decidas ejecutarlo. Esa es la forma habitual de las estafas de «entrevista de trabajo»:
 
 - Abrir la carpeta inicia una tarea de VS Code (`runOn: folderOpen`) o un hook `direnv`.
 - Instalar ejecuta un script `preinstall` de npm, `setup.py` o un `build.rs`.
