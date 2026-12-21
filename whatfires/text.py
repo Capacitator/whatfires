@@ -75,6 +75,8 @@ _THROWAWAY = (
 COMMAND_RULES = [
     (re.compile(rf"(?:curl|wget|iwr|invoke-webrequest|irm|fetch)\b[^\n]*\|\s*(?:sudo\s+)?(?:{_SHELLS})\b", re.I),
      "high", "downloads from the network and pipes it straight into an interpreter"),
+    (re.compile(r"(?:\b(?:ba|z|da|k)?sh|bash|zsh|python[\d.]*|node|perl|ruby)\s+(?:-\w+\s+)*['\"]?\$\(\s*(?:curl|wget)\b|(?:\b(?:ba|z|da|k)?sh|bash|zsh|source|\.)\s+<\(\s*(?:curl|wget)\b", re.I),
+     "high", "downloads from the network and runs it through a shell substitution"),
     (re.compile(r"powershell[^\n]*\s-(?:e|enc|encodedcommand)\b", re.I),
      "high", "runs an encoded PowerShell command"),
     (re.compile(r"\b(?:crontab|launchctl|schtasks|systemctl\s+enable)\b|LaunchAgents|LaunchDaemons|CurrentVersion\\Run", re.I),

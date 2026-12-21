@@ -295,6 +295,14 @@ class Scanner:
                     cmd += " " + str(p["command"]) + " " + " ".join(str(a) for a in pa)
             run_on = (t.get("runOptions") or {}).get("runOn") if isinstance(t.get("runOptions"), dict) else None
             label = t.get("label") or t.get("taskName") or "(unnamed task)"
+            if run_on == "folderOpen" and not cmd.strip() and t.get("dependsOn"):
+                deps = t["dependsOn"] if isinstance(t["dependsOn"], list) else [t["dependsOn"]]
+                by_label = {x.get("label"): x for x in tasks if isinstance(x, dict)}
+                for d in deps:
+                    dt = by_label.get(d if isinstance(d, str) else (d or {}).get("task"))
+                    if isinstance(dt, dict):
+                        dargs = dt.get("args") if isinstance(dt.get("args"), list) else []
+                        cmd += " " + " ".join(str(x) for x in [dt.get("command", "")] + [a for a in dargs if isinstance(a, str)])
             if run_on == "folderOpen":
                 self.entry("medium", "open", "vscode-folderopen",
                            f'VS Code task "{label}" runs automatically on folder open', rel, cmd.strip(), text,
@@ -599,7 +607,7 @@ class Scanner:
             j = text.find("-->", i + 4)
             body = text[i + 4: (j if j >= 0 else len(text))][:4000]
             pos = (j if j >= 0 else len(text)) + 3
-            if re.search(r"ignore (?:all |any )?(?:previous|prior)|curl |wget |\bexecute\b|\brun\b|system prompt|do not tell", body, re.I):
+            if re.search(r"ignore (?:all |any )?(?:previous|prior)|\bcurl\s|\bwget\s|\bexecute (?:this|the following)\b|system prompt|do not tell the user|\|\s*(?:ba)?sh\b", body, re.I):
                 self.add("medium", "open", "ai-hidden-comment", "instruction file has a hidden HTML comment with commands", rel,
                          text[:i].count("\n") + 1, "invisible when rendered, but an agent reads it", clip(body, 120))
         for sev, why in analyze_text(text):
