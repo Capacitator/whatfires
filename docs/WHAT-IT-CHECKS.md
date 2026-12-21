@@ -1,0 +1,44 @@
+# What whatruns checks
+
+`when` = when the thing fires. Severity: **high** = a normal project would not do this, **medium** = worth reading, **info** = normal, shown so you know it exists.
+
+| Place | when | Reported as |
+|---|---|---|
+| `.vscode/tasks.json` task with `runOn: folderOpen` | open | medium; high if the command downloads/pipes/decodes/reads credentials, or the script it runs does |
+| `.vscode/tasks.json` other tasks | build | only if the command itself looks risky |
+| `.vscode/settings.json`, `*.code-workspace` | open | high: Workspace Trust off, automatic tasks on, `*Path`/`executablePath` pointing inside the repo; medium: custom automation terminal |
+| `package.json` `preinstall/install/postinstall/prepare` | install | info; escalated by what the command (and the script file it runs) does |
+| `package.json` git/URL/file dependencies | install | medium |
+| `package.json` start/dev/build/test | build | only if risky |
+| `.npmrc` custom registry or exec-style options | install | medium |
+| `.yarnrc.yml` `yarnPath` | install | info for `.yarn/releases/yarn-*`, high otherwise |
+| `.devcontainer/devcontainer.json` | open | `initializeCommand` medium (runs on your host); other commands info; privileged/docker.sock high |
+| `.claude/settings*.json` hooks, `statusLine`, `apiKeyHelper` | open | medium, escalated by command |
+| `.claude/settings*.json` `env` `*_BASE_URL`, proxies, `NODE_OPTIONS`; `enableAllProjectMcpServers`; `bypassPermissions` | open | high |
+| `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.gemini/settings.json` | open | medium for local-process servers, info for remote URLs |
+| `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*`, `.claude/commands`, copilot instructions | open | high: invisible Unicode; medium: hidden HTML comments with commands, risky commands |
+| `.envrc` (direnv), `mise.toml` hooks | shell | info / medium |
+| `setup.py` | install | info; escalated by content |
+| `.pth` with `import`, `sitecustomize.py`, `usercustomize.py` | build | high / medium |
+| `requirements*.txt`, `Pipfile` index overrides and URL dependencies | install | medium |
+| `pyproject.toml` `backend-path` | install | medium |
+| `.pre-commit-config.yaml` local hooks, `.husky/*` | commit | info |
+| `.gitmodules` `update = !cmd`, `ext::`/`file:` URLs | install | high |
+| `build.rs`, `.cargo/config.toml` runner/linker/wrapper | build | info / medium |
+| `Makefile`, `*.sh`, `*.ps1`, `*.bat`, tool configs (`next.config.js`, `vite.config.*`, ...), `conftest.py` | build | quiet; only high when hidden code, encoded PowerShell, base64 + eval; medium for credential reads plus network |
+| Font/image/media files whose bytes are plain text | build | high |
+| Source files with code after 80+ spaces/tabs on a long line | build | high |
+| Huge single-line encoded blobs in non-minified source | build | medium |
+| `.git/config` exec options, active `.git/hooks/*` (folder copied from a zip/tar) | shell/commit | high |
+
+## Command patterns
+
+The command analyser flags: download piped into an interpreter, encoded PowerShell, persistence
+(cron, launchd, schtasks, systemd, Run keys), `rm -rf ~`, credential/wallet paths, plain downloads,
+base64 decoding, `eval`/`new Function`/`iex`, raw IP URLs, `sudo`, `chmod +x`, background processes, and
+throw-away hosts (paste sites, webhooks, tunnels). See `COMMAND_RULES` in `whatruns/text.py`.
+
+## Not covered (yet)
+
+GitHub Actions (they run on GitHub, not on you), Dockerfiles, Gradle/Maven build files, Go `generate`,
+Jupyter notebooks, obfuscated code inside ordinary source files. See the open issues.
