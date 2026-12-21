@@ -78,10 +78,10 @@ I ran it on 168 well-known open-source repos that happened to be cloned on one m
 | highest finding | repos |
 |---|---|
 | **high** | 1 (two `.woff2` "fonts" that are really saved 404 error text, a true catch) |
-| **medium** | 44 (mostly git dependencies, custom registries, devcontainer or hook configs) |
-| info or nothing | 123 |
+| **medium** | 38 (mostly git dependencies, custom registries, devcontainer or hook configs) |
+| info or nothing | 129 |
 
-That is one person's disk, not a benchmark, and the list is not published. Run `python3 tools/sample_run.py <your clones>` to measure it on your own.
+That is one person's disk, not a benchmark, and the list is not published. How it was measured is in [docs/NOISE-SAMPLE.md](docs/NOISE-SAMPLE.md). Run `python3 tools/sample_run.py <your clones>` to measure it on your own.
 It says nothing about how much real malware it catches: I did not download any. The tests use synthetic files
 built from the *techniques* in public reports, plus hostile-input tests (huge files, symlinks, escape codes, bad JSON).
 If you have a safe sample or a report with file contents, an issue or PR is very welcome.

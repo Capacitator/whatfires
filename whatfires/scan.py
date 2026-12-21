@@ -51,7 +51,7 @@ class Scanner:
     def rel(self, p: Path) -> str:
         return p.relative_to(self.root).as_posix()
 
-    def read(self, rel: str):
+    def read(self, rel: str, report_large: bool = True):
         """Text of a file inside the root, or None. Never follows symlinks out of the root."""
         if rel in self._text_cache:
             return self._text_cache[rel]
@@ -62,7 +62,7 @@ class Scanner:
             if stat.S_ISREG(st.st_mode):
                 if st.st_size <= MAX_READ:
                     text = p.read_bytes().decode("utf-8", "replace")
-                else:
+                elif report_large:
                     self.add("medium", "open", "too-large", "file is too large to inspect", rel, 0,
                              f"{st.st_size:,} bytes; a huge file in an auto-run place can hide a payload. Read it by hand")
         except OSError:
@@ -182,6 +182,14 @@ class Scanner:
                 except OSError:
                     continue
                 if stat.S_ISLNK(mode):
+                    if fn in ("AGENTS.md", "CLAUDE.md"):
+                        try:  # CLAUDE.md -> AGENTS.md inside the repo is a common, harmless setup
+                            tgt = p.resolve()
+                            tgt.relative_to(self.root)
+                            if tgt.is_file() and tgt.name in AI_TEXT_FILES:
+                                continue
+                        except (ValueError, OSError, RuntimeError):
+                            pass
                     if fn in SYMLINK_NAMES or fn.endswith(".code-workspace"):
                         self.add("medium", "open", "symlink", f"{fn} is a symlink", self.rel(p), 0,
                                  "an editor or tool may follow it; it was not scanned. Check where it points")
@@ -586,7 +594,7 @@ class Scanner:
         return ".min." in low or low.endswith(".bundle.js") or "third_party" in low or "draco" in low
 
     def hidden_lines(self, rel):
-        text = self.read(rel)
+        text = self.read(rel, report_large=False)
         if not text or text.count("\n") < 5:  # one-line files are minified, not "appended" payloads
             return
         for n, why in long_hidden_lines(text):
