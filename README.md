@@ -2,8 +2,6 @@
 
 **See what a repo will run when you open it, install it or build it. Before you do.**
 
-
-
 ![whatfires output on the demo repo](docs/demo.svg)
 
 You got a "coding test" from a recruiter, or you cloned a project from a tutorial. Before you press
