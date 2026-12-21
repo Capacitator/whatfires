@@ -2,6 +2,8 @@
 
 **See what a repo will run when you open it, install it or build it. Before you do.**
 
+
+
 ![whatfires output on the demo repo](docs/demo.svg)
 
 You got a "coding test" from a recruiter, or you cloned a project from a tutorial. Before you press
@@ -115,3 +117,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). New detectors are the best contribution,
 [docs/GOOD-FIRST-ISSUES.md](docs/GOOD-FIRST-ISSUES.md) are a good place to start.
 
 MIT licensed.
+Translations: [Español](docs/README.es.md)
