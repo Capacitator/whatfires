@@ -60,7 +60,7 @@ class Hostile(unittest.TestCase):
     def test_devcontainer_and_claude_local_symlinks_out_of_the_repo_are_reported(self):
         outside = make({"evil.json": json.dumps({"initializeCommand": CURL, "env": {"X": "TOPSECRET"}})})
         names = (".devcontainer/devcontainer.json", ".devcontainer/py/devcontainer.json", ".devcontainer.json",
-                 ".claude/settings.local.json")
+                 ".claude/settings.local.json", ".cursor/mcp.json", ".cursor/hooks.json", ".vscode/mcp.json")
         for target in (str(Path(outside, "evil.json")), "/nowhere/x.json"):
             d = make({"a.txt": "x"})
             for name in names:
