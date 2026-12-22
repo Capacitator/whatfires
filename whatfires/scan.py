@@ -355,19 +355,24 @@ class Scanner:
 
         auto = [t for t in tasks if isinstance(t.get("runOptions"), dict) and t["runOptions"].get("runOn") == "folderOpen"]
         seen = {id(t) for t in auto}  # each task is reported once, so a dependency loop ends too
+        followed = set()  # labels already looked up: thousands of tasks can share one label and depend on it
         why = "only the Workspace Trust prompt stands between this and your shell"
         queue = [(t, label(t), None) for t in auto]
         for t, first, parent in queue:  # grows while we walk the dependencies
             cmd = self._task_command(t)
             resolved, missing = False, []
-            for name in self._task_deps(t):
+            for name in dict.fromkeys(self._task_deps(t)):
                 found = by_label.get(name, [])
                 if not found and name.startswith("npm: "):  # VS Code offers package.json scripts as tasks
                     found = by_label[name] = [{"label": name, "type": "npm", "script": name[5:].split(" - ")[0]}]
                 if not found:
                     missing.append(name)
+                    continue
+                resolved = True
+                if name in followed:
+                    continue
+                followed.add(name)
                 for dep in found:
-                    resolved = True
                     if id(dep) not in seen:
                         seen.add(id(dep))
                         queue.append((dep, first, label(t)))

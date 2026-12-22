@@ -1,6 +1,7 @@
 import json
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -114,6 +115,13 @@ class VsCodeTests(unittest.TestCase):
             pair = [{"label": "b", "command": self.CURL}, {"label": "b", "command": "echo ok"}][::order]
             r, _ = self.folder_open({"label": "a", "dependsOn": "b", "runOptions": self.AUTO}, *pair)
             self.assertIn("vscode-folderopen", rules(r, "high"))
+
+    def test_folderopen_many_tasks_with_one_label_are_fast(self):
+        t = time.time()
+        r, _ = self.folder_open({"label": "a", "dependsOn": ["b"] * 20000, "runOptions": self.AUTO},
+                                *[{"label": "b", "dependsOn": "b"}] * 10000, {"label": "b", "command": self.CURL})
+        self.assertEqual(rules(r), {"vscode-folderopen"})
+        self.assertLess(time.time() - t, 15)
 
     def test_folderopen_harmless_dependencies_are_medium(self):
         r, by_cmd = self.folder_open({"label": "a", "dependsOn": ["b", "c"], "runOptions": self.AUTO},
