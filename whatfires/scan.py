@@ -135,7 +135,7 @@ class Scanner:
             starts.insert(0, base / cd.group(2))
             starts.insert(0, self.root / cd.group(2))
         cands = [m.group(2) for m in self._RUNNER.finditer(cmd)]
-        m = re.match(r"\s*(\./[^\s;&|]+)", cmd)
+        m = re.match(r"\s*(\.(?:/|cursor/)[^\s;&|]+)", cmd)
         if m:
             cands.append(m.group(1))
         for cand in cands:
@@ -268,6 +268,8 @@ class Scanner:
                 self.claude_settings(rel)
             elif base in (".mcp.json",) or low.endswith((".cursor/mcp.json", ".vscode/mcp.json", ".gemini/settings.json")):
                 self.mcp(rel)
+            elif low.endswith(".cursor/hooks.json"):
+                self.cursor_hooks(rel)
             elif base == ".envrc":
                 self.envrc(rel)
             elif base in ("mise.toml", ".mise.toml"):
@@ -514,6 +516,16 @@ class Scanner:
                 elif isinstance(cfg, dict) and cfg.get("url"):
                     self.add("info", "open", "mcp-remote", f'MCP server "{name}" connects to a remote URL', rel,
                              find_line(text, name), "", str(cfg["url"]))
+
+    def cursor_hooks(self, rel):
+        text = self.read(rel) or ""
+        data = self.js(rel, text)
+        hooks = data.get("hooks") if data else None
+        for event, entries in hooks.items() if isinstance(hooks, dict) else ():
+            for h in entries if isinstance(entries, list) else []:
+                if isinstance(h, dict) and isinstance(h.get("command"), str) and h["command"].strip():
+                    self.entry("medium", "open", "cursor-hook", f"Cursor hook on {event}", rel, h["command"], text,
+                               "runs a shell command during your Cursor session")
 
     def envrc(self, rel):
         text = self.read(rel) or ""

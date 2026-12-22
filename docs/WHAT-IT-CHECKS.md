@@ -18,6 +18,7 @@
 | `.devcontainer/devcontainer.json` | open | `initializeCommand` medium (runs on your host); other commands info; privileged/docker.sock high |
 | `.claude/settings*.json` hooks, `statusLine`, `apiKeyHelper` | open | medium, escalated by command |
 | `.claude/settings*.json` `env` `*_BASE_URL`, proxies, `NODE_OPTIONS`; `enableAllProjectMcpServers`; `bypassPermissions` | open | high |
+| `.cursor/hooks.json` commands | open | medium, escalated by command and by the script it runs |
 | `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.gemini/settings.json` | open | medium for local-process servers, info for remote URLs |
 | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*`, `.claude/commands`, copilot instructions | open | high: invisible Unicode; medium: hidden HTML comments with commands, risky commands |
 | `.envrc` (direnv), `mise.toml` hooks | shell | info / medium |
