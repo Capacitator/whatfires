@@ -211,6 +211,10 @@ class Scanner:
                         self.add("medium", "open", "symlink", f"{fn} is a symlink", self.rel(p), 0,
                                  "an editor or tool may follow it; " + ("check where it points" if target else
                                  "it was not scanned. Check where it points"))
+                    elif target is None and self.rel(p).lower().endswith(("devcontainer.json", ".claude/settings.local.json")):
+                        # a link inside the repo is scanned like the file itself, so only this case needs a word
+                        self.add("medium", "open", "symlink", f"{fn} is a symlink to something outside this folder, or to nothing",
+                                 self.rel(p), 0, "an editor or tool may follow it; it was not scanned. Check where it points")
                     if target is None:
                         continue
                     self._links[self.rel(p)] = target

@@ -16,6 +16,7 @@
 | `binding.gyp` (npm runs node-gyp on install, no script needed) | install | info; medium with actions or `<!(...)`; higher by what they do |
 | `.pnpmfile.cjs` / `pnpmfile.js` | install | medium, higher by what it does |
 | `.devcontainer/devcontainer.json` | open | `initializeCommand` medium (runs on your host); other commands info; privileged/docker.sock high |
+| `devcontainer.json`, `.claude/settings.local.json` that are symlinks out of the folder (or to nothing) | open | medium; the target is never read |
 | `.claude/settings*.json` hooks, `statusLine`, `apiKeyHelper` | open | medium, escalated by command |
 | `.claude/settings*.json` `env` `*_BASE_URL`, proxies, `NODE_OPTIONS`; `enableAllProjectMcpServers`; `bypassPermissions` | open | high |
 | `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.gemini/settings.json` | open | medium for local-process servers, info for remote URLs |
