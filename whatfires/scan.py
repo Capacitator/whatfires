@@ -172,12 +172,15 @@ class Scanner:
         if not self.root.is_dir():
             raise NotADirectoryError(str(self.root))
         files = []
+        self._bare = []  # folders that look like a bare git repository
         SYMLINK_NAMES = (".vscode", ".claude", ".cursor", ".devcontainer", ".husky", ".gemini", ".mcp.json",
                          "tasks.json", "settings.json", "package.json", ".npmrc", ".envrc", "setup.py", "AGENTS.md", "CLAUDE.md")
         truncated = False
         for dirpath, dirnames, filenames in os.walk(self.root, followlinks=False):
             # dot-folders first: that is where editors and AI tools keep auto-run config
             dirnames[:] = sorted((d for d in dirnames if d not in SKIP_DIRS), key=lambda d: (not d.startswith("."), d))
+            if "HEAD" in filenames and "config" in filenames and {"objects", "refs"} <= set(dirnames):
+                self._bare.append(Path(dirpath))
             for d in list(dirnames):
                 dp = Path(dirpath) / d
                 if dp.is_symlink():
@@ -639,7 +642,52 @@ class Scanner:
                 self.add("medium", "open", "ai-risky-command", "instruction file tells the agent to run something risky", rel, 0, why)
                 break
 
+    _GIT_EXEC_KEYS = ("fsmonitor", "hookspath", "sshcommand", "pager", "editor", "askpass", "program", "textconv",
+                      "clean", "smudge", "process", "external", "driver", "gitproxy", "alternaterefscommand")
+    _GIT_SECTION = re.compile(r'\s*\[((?:[^\]"]|"(?:\\.|[^"\\])*")*)\]')
+
+    def git_config(self, text, label, gitdir, depth=0, why="if this folder came from a zip/tarball, git itself will run it"):
+        """Report keys in a git config file that make git start a program."""
+        benign_hooks_path = (".husky", ".husky/_", ".githooks", ".git-hooks", "hooks", ".hooks")
+        section = ""
+        for n, line in enumerate(text.splitlines(), 1):
+            sm = self._GIT_SECTION.match(line)
+            if sm:  # git also accepts `[core] fsmonitor = x` on one line
+                section, line = sm.group(1).strip().lower(), line[sm.end():]
+            m = re.match(r"\s*([\w.-]+)\s*=\s*(.*)$", line)
+            if not m:
+                continue
+            key, val = m.group(1).lower(), m.group(2).strip().strip('"')
+            shown = (f"[{section}] " if sm else "") + line.strip()
+            if key == "path" and section.startswith("include"):
+                self.add("high", "shell", "git-config-include", f"{label} pulls in another config file", label, n,
+                         "a normal clone never has this; the other file can set anything, also programs to run", shown)
+                try:
+                    inc = (gitdir / val).resolve()
+                    inc.relative_to(self.root)
+                    if depth < 3 and stat.S_ISREG(os.lstat(inc).st_mode) and inc.stat().st_size < MAX_READ:
+                        self.git_config(inc.read_text("utf-8", "replace"), self.rel(inc), inc.parent, depth + 1, why)
+                except (ValueError, OSError, RuntimeError):
+                    pass
+                continue
+            if key == "hookspath" and val in benign_hooks_path:
+                continue
+            if key in ("clean", "smudge", "process") and val.startswith(("git-lfs", "git lfs")):
+                continue
+            if key == "editor" and not val.startswith(("./", "../")):
+                continue
+            if key in self._GIT_EXEC_KEYS or val.startswith("!"):
+                self.add("high", "shell", "git-config-exec", f"{label} can run a program on ordinary git commands",
+                         label, n, why, shown)
+
     def git_internals(self, names):
+        # A folder with HEAD, config, objects/ and refs/ is a git repository to git, and unlike
+        # .git/ it can be committed. Any git command run inside it obeys its config.
+        for bare in self._bare:
+            text = self.read(self.rel(bare / "config"), report_large=False)
+            if text:
+                self.git_config(text, self.rel(bare / "config"), bare, why="this folder is laid out like a git repository, "
+                                "so a git command run inside it (a shell prompt showing git status is enough) will run it")
         git = self.root / ".git"
         if not git.is_dir() or git.is_symlink():
             return
@@ -648,22 +696,7 @@ class Scanner:
             text = cfg.read_text("utf-8", "replace") if cfg.is_file() and not cfg.is_symlink() and cfg.stat().st_size < MAX_READ else ""
         except OSError:
             text = ""
-        benign_hooks_path = (".husky", ".husky/_", ".githooks", ".git-hooks", "hooks", ".hooks")
-        for n, line in enumerate(text.splitlines(), 1):
-            m = re.match(r"\s*([\w.-]+)\s*=\s*(.*)$", line)
-            if not m:
-                continue
-            key, val = m.group(1).lower(), m.group(2).strip().strip('"')
-            if key == "hookspath" and val in benign_hooks_path:
-                continue
-            if key in ("clean", "smudge", "process") and val.startswith(("git-lfs", "git lfs")):
-                continue
-            if key == "editor" and not val.startswith(("./", "../")):
-                continue
-            if key in ("fsmonitor", "hookspath", "sshcommand", "pager", "editor", "askpass", "program", "textconv",
-                       "clean", "smudge", "process") or val.startswith("!"):
-                self.add("high", "shell", "git-config-exec", ".git/config can run a program on ordinary git commands",
-                         ".git/config", n, "if this folder came from a zip/tarball, git itself will run it", line.strip())
+        self.git_config(text, ".git/config", git)
         hooks = git / "hooks"
         if hooks.is_dir() and not hooks.is_symlink():
             for h in sorted(hooks.iterdir()):

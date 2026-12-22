@@ -169,6 +169,36 @@ class OtherTests(unittest.TestCase):
                   ".git/hooks/pre-commit.sample": "x"})
         self.assertEqual(rules(r, "high"), {"git-config-exec", "git-hook"})
 
+    def test_git_config_section_and_key_on_one_line(self):
+        r = scan({".git/config": '[core] fsmonitor = ./run.sh\n[diff "x"] textconv = ./t.sh\n'})
+        self.assertEqual([f.line for f in r.findings if f.rule == "git-config-exec"], [1, 2])
+
+    def test_git_config_include_is_followed_inside_the_repo(self):
+        r = scan({".git/config": "[core]\n\tbare = false\n[include]\n\tpath = ../tools/extra.cfg\n",
+                  "tools/extra.cfg": "[core]\n\tsshCommand = ./run.sh\n"})
+        self.assertEqual({(f.rule, f.path) for f in r.findings},
+                         {("git-config-include", ".git/config"), ("git-config-exec", "tools/extra.cfg")})
+
+    def test_git_config_include_cannot_read_outside(self):
+        outside = make({"x.cfg": "[core]\n\tfsmonitor = ./run.sh\n"})
+        r = scan({".git/config": "[include]\n\tpath = %s/x.cfg\n[include]\n\tpath = ../.git/config\n" % outside})
+        self.assertEqual(rules(r), {"git-config-include"})
+
+    def test_bare_repository_committed_inside_the_repo(self):
+        files = {"docs/assets/HEAD": "ref: refs/heads/main\n", "docs/assets/objects/.keep": "", "docs/assets/refs/.keep": "",
+                 "docs/assets/config": "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n\tfsmonitor = ./helper.sh\n"}
+        r = scan(files)
+        self.assertEqual([(f.rule, f.path, f.severity) for f in r.findings], [("git-config-exec", "docs/assets/config", "high")])
+        self.assertEqual(r.findings[0].line, 5)
+        files["docs/assets/config"] = "[core]\n\tbare = true\n"  # e.g. a test fixture: nothing to say
+        self.assertEqual(scan(files).findings, [])
+
+    def test_ordinary_clone_config_is_quiet(self):
+        r = scan({".git/config": '[core]\n\trepositoryformatversion = 0\n\tbare = false\n[remote "origin"]\n'
+                                 '\turl = https://github.com/a/b.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n'
+                                 '[branch "main"]\n\tremote = origin\n\tmerge = refs/heads/main\n'})
+        self.assertEqual(r.findings, [])
+
     def test_install_script_in_a_normal_makefile_is_quiet(self):
         r = scan({"Makefile": "all:\n\tgcc -o a a.c\nclean:\n\trm -f a\n"})
         self.assertEqual(r.findings, [])
