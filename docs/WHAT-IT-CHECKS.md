@@ -2,6 +2,8 @@
 
 `when` = when the thing fires. Severity: **high** = a normal project would not do this, **medium** = worth reading, **info** = normal, shown so you know it exists.
 
+File names are matched without looking at upper/lower case: on macOS and Windows npm opens `PACKAGE.JSON` as `package.json`.
+
 | Place | when | Reported as |
 |---|---|---|
 | `.vscode/tasks.json` task with `runOn: folderOpen` | open | medium; high if the command downloads/pipes/decodes/reads credentials, or the script it runs does |
