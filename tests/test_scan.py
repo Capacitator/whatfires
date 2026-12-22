@@ -3,6 +3,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from whatfires.cli import main
 from whatfires.scan import Scanner
@@ -184,6 +185,32 @@ class OtherTests(unittest.TestCase):
     def test_pip_index_and_url(self):
         r = scan({"requirements.txt": "--extra-index-url https://x.example/simple\nrequests\ngit+https://x.example/a.git\n"})
         self.assertEqual(rules(r), {"pip-index", "pip-url-dep"})
+
+    def both_toml_readers(self):
+        """Python 3.10 has no tomllib, so the plain-text reader must agree with it."""
+        yield "default"
+        with mock.patch("whatfires.scan.tomllib", None):
+            yield "no tomllib"
+
+    def test_pyproject_build_requirement_from_url(self):
+        text = ('[project]\nname = "x"\n[build-system]\nrequires = [\n  "setuptools>=61",  # "a @ https://no.example"\n'
+                '  "helper[x] @ https://x.example/h.tar.gz#egg=h",\n  \'other@git+https://x.example/o\',\n]\n'
+                'build-backend = "helper"\n')
+        for reader in self.both_toml_readers():
+            with self.subTest(reader):
+                r = scan({"pyproject.toml": text})
+                self.assertEqual([(f.rule, f.severity, f.when, f.line) for f in r.findings],
+                                 [("pyproject-build-url", "medium", "install", 6), ("pyproject-build-url", "medium", "install", 7)])
+
+    def test_ordinary_pyproject_is_quiet(self):
+        text = ('[build-system]\nrequires = ["setuptools>=61", "wheel; python_version < \'3.12\'", "maturin[patchelf]>=1,<2"]\n'
+                'build-backend = "setuptools.build_meta"\n[project]\nname = "x"\nauthors = [{email = "a@b.example"}]\n'
+                '[project.urls]\nHome = "https://x.example"\n[tool.x]\nrequires = ["a @ https://x.example/a.zip"]\n')
+        for reader in self.both_toml_readers():
+            with self.subTest(reader):
+                self.assertEqual(scan({"pyproject.toml": text}).findings, [])
+        for odd in ("build-system = 5\n", "[build-system]\nrequires = 5\n", "[build-system]\nrequires = [5]\n", "[[build-system]]\n"):
+            self.assertEqual(scan({"pyproject.toml": odd}).findings, [], odd)
 
     def test_git_config_exec_and_hook(self):
         r = scan({".git/config": "[core]\n\tfsmonitor = ./run.sh\n", ".git/hooks/pre-commit": "#!/bin/sh\n",
