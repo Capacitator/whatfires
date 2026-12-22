@@ -590,12 +590,19 @@ class Scanner:
                 pass  # not valid TOML: fall back to reading it as text
         out, inside, section = [], False, ""
         for line in text.splitlines():
-            sm = re.match(r"\s*\[\s*([\w.\"'-]+)\s*\]\s*(?:#.*)?$", line)
-            if sm and not inside:
-                section = sm.group(1).strip("\"'")
-            elif section == "build-system" and (inside or re.match(r"\s*requires\s*=", line)):
-                line = line if inside else line.split("=", 1)[1]
-                inside = True
+            if not inside:
+                if line.lstrip().startswith("["):
+                    section = re.sub(r"[\s\"']", "", line.split("#")[0])
+                    continue
+                key, _, line = line.partition("=")
+                key = re.sub(r"[\s\"']", "", key)
+                if (section, key) == ("", "build-system"):  # build-system = { requires = [...] }
+                    m = re.match(r"\s*\{(?:.*,)?\s*[\"']?requires[\"']?\s*=(.*)", line)
+                    line = m.group(1) if m else ""
+                    inside = bool(m)
+                else:
+                    inside = (section, key) in (("[build-system]", "requires"), ("", "build-system.requires"))
+            if inside:
                 # strings first, so a "#" or "]" inside one (pkg[extra] @ url#egg) is not taken for syntax
                 for tok in re.finditer(r"\"([^\"]*)\"|'([^']*)'|(#)|(\])", line):
                     if tok.group(3):
