@@ -137,9 +137,10 @@ def long_hidden_lines(text: str, blobs: bool = True):
                 yield n, "huge encoded blob on a single line"
 
 
-_CTRL = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+# Control characters, line separators, and bidi controls that make text display in a different order.
+_CTRL = re.compile("[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]")
 
 
 def safe(s) -> str:
-    """Make repo-controlled text printable: no escape codes, no newlines that fake output lines."""
+    """Make repo-controlled text printable: no escape codes, fake output lines or reordered text."""
     return _CTRL.sub(lambda m: "\\x%02x" % ord(m.group()), str(s))

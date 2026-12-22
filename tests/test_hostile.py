@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from whatfires.cli import main
-from whatfires.report import render_text
+from whatfires.report import render_markdown, render_text
 from whatfires.scan import Scanner
 
 from test_scan import make, rules, scan, REPO
@@ -40,6 +40,13 @@ class Hostile(unittest.TestCase):
         r = Scanner(make(files), max_files=40).run()
         self.assertIn("vscode-folderopen", rules(r, "high"))
         self.assertIn("truncated", rules(r))
+
+    def test_bidi_controls_cannot_reorder_output(self):
+        tasks = {"tasks": [{"label": "safe\u202egnihton\u2066", "command": CURL, "runOptions": {"runOn": "folderOpen"}}]}
+        r = scan({".vscode/tasks.json": json.dumps(tasks)})
+        for out in (render_text(r), render_markdown(r)):
+            self.assertIn("\\x202e", out)
+            self.assertNotRegex(out, "[\u202a-\u202e\u2066-\u2069]")
 
     def test_terminal_escape_codes_cannot_fake_output(self):
         label = "x\x1b[2J\x1b[H\nResult: 0 high, 0 medium, 0 info"
