@@ -1,10 +1,10 @@
-"""Render a Report as coloured terminal text, plain text, or JSON."""
+"""Render a Report as terminal text, Markdown, or JSON."""
 from __future__ import annotations
 
 import json
 import textwrap
 
-from .model import Report, WHEN_LABEL, WHEN_ORDER
+from .model import Report, SEV_RANK, WHEN_LABEL, WHEN_ORDER
 
 COLORS = {"high": "\033[1;31m", "medium": "\033[1;33m", "info": "\033[2m", "reset": "\033[0m",
           "bold": "\033[1m", "green": "\033[1;32m", "dim": "\033[2m"}
@@ -15,8 +15,38 @@ def render_json(report: Report) -> str:
     return json.dumps(report.to_dict(), indent=2, ensure_ascii=False)
 
 
+def _verdict(report: Report) -> str:
+    return ", ".join(f"{sum(f.severity == s for f in report.findings)} {s}" for s in ("high", "medium", "info"))
+
+
+def render_markdown(report: Report, min_severity: str = "info") -> str:
+    # Keep repository-controlled text inside indented code blocks, even across newlines.
+    def block(value):
+        return textwrap.indent(value.replace("\x1b", ""), "    ")
+
+    shown = [f for f in report.findings if SEV_RANK[f.severity] >= SEV_RANK[min_severity]]
+    out = ["## whatfires", "", block(report.root), "",
+           f"{report.files_seen} files looked at, nothing was executed.", "",
+           f"**All findings:** {_verdict(report)}"]
+    if not report.findings:
+        out.extend(["", "No known triggers found. This does not guarantee the folder is safe."])
+    elif not shown:
+        out.extend(["", f"No findings at or above {min_severity} severity."])
+    for when in WHEN_ORDER:
+        group = [f for f in shown if f.when == when]
+        if not group:
+            continue
+        out.extend(["", f"### Runs {WHEN_LABEL[when]}"])
+        for f in group:
+            loc = f"{f.path}:{f.line}" if f.line else f.path
+            lines = [f"{f.severity.upper()}  {f.title}", loc, f.detail, f.snippet]
+            out.extend(["", block("\n".join(line for line in lines if line))])
+    if report.notes:
+        out.extend(["", "### Notes", "", block("\n".join(report.notes))])
+    return "\n".join(out)
+
+
 def render_text(report: Report, color: bool = False, min_severity: str = "info") -> str:
-    from .model import SEV_RANK
 
     def c(name, s):
         return f"{COLORS[name]}{s}{COLORS['reset']}" if color else s
@@ -43,7 +73,7 @@ def render_text(report: Report, color: bool = False, min_severity: str = "info")
         out.append("")
     for n in report.notes:
         out.append(c("dim", f"note: {n}"))
-    counts = {s: sum(1 for f in report.findings if f.severity == s) for s in ("high", "medium", "info")}
-    verdict = f"{counts['high']} high, {counts['medium']} medium, {counts['info']} info"
-    out.append(c("bold", "Result: ") + (c("high", verdict) if counts["high"] else c("medium", verdict) if counts["medium"] else verdict))
+    verdict = _verdict(report)
+    worst = report.worst()
+    out.append(c("bold", "Result: ") + (c(worst, verdict) if worst in ("high", "medium") else verdict))
     return "\n".join(out)

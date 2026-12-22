@@ -18,7 +18,9 @@ It only reads files. It never runs, imports or evaluates anything from the folde
 
 - Python 3.10+, standard library only, no network, works offline.
 - Exit code for scripts: `whatfires . --fail-on high` returns 1 if anything high is found.
-- `--json` for tools, `--min medium` to hide the quiet stuff.
+- `whatfires . --format markdown` for GitHub issues and chats. Check paths and snippets before sharing.
+- `--json` (or `--format json`) for tools. Text is the default.
+- `--min medium` hides lower-severity entries in text and Markdown. Totals still count all findings.
 
 ## Why this exists
 

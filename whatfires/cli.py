@@ -6,7 +6,7 @@ import sys
 
 from . import __version__
 from .model import SEVERITIES, SEV_RANK
-from .report import render_json, render_text
+from .report import render_json, render_markdown, render_text
 from .scan import Scanner
 
 
@@ -15,7 +15,9 @@ def main(argv=None) -> int:
         prog="whatfires",
         description="Show what a repo will run when you open, install or build it. Never executes anything from the repo.")
     ap.add_argument("path", nargs="?", default=".", help="folder to inspect (default: current folder)")
-    ap.add_argument("--json", action="store_true", help="machine-readable output")
+    output = ap.add_mutually_exclusive_group()
+    output.add_argument("--format", choices=("text", "json", "markdown"), default="text")
+    output.add_argument("--json", dest="format", action="store_const", const="json", help="alias for --format json")
     ap.add_argument("--min", choices=SEVERITIES, default="info", dest="min_sev", help="hide findings below this level")
     ap.add_argument("--fail-on", choices=SEVERITIES, help="exit 1 if any finding is at or above this level")
     ap.add_argument("--no-color", action="store_true")
@@ -28,8 +30,10 @@ def main(argv=None) -> int:
     except NotADirectoryError:
         print(f"whatfires: not a folder: {a.path}", file=sys.stderr)
         return 2
-    if a.json:
+    if a.format == "json":
         print(render_json(report))
+    elif a.format == "markdown":
+        print(render_markdown(report, min_severity=a.min_sev))
     else:
         print(render_text(report, color=(a.color or sys.stdout.isatty()) and not a.no_color, min_severity=a.min_sev))
     if a.fail_on and any(SEV_RANK[f.severity] >= SEV_RANK[a.fail_on] for f in report.findings):
