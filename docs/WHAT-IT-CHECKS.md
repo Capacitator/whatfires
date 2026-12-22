@@ -30,6 +30,8 @@
 | Source files with code after 80+ spaces/tabs on a long line | build | high |
 | Huge single-line encoded blobs in non-minified source | build | medium |
 | `.git/config` exec options, active `.git/hooks/*` (folder copied from a zip/tar) | shell/commit | high |
+| `[include] path` in `.git/config` (the included file is checked too when it is inside the folder) | shell | high |
+| a committed folder laid out like a git repository (`HEAD`, `config`, `objects/`, `refs/`) whose `config` has exec options | shell | high |
 
 ## Command patterns
 
