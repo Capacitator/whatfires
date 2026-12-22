@@ -12,6 +12,9 @@
 | `package.json` start/dev/build/test | build | only if risky |
 | `.npmrc` custom registry or exec-style options | install | medium |
 | `.yarnrc.yml` `yarnPath` | install | info for `.yarn/releases/yarn-*`, high otherwise |
+| `.yarnrc` `yarn-path` (Yarn 1) | install | info for `.yarn/releases/yarn-*`, high otherwise |
+| `binding.gyp` (npm runs node-gyp on install, no script needed) | install | info; medium with actions or `<!(...)`; higher by what they do |
+| `.pnpmfile.cjs` / `pnpmfile.js` | install | medium, higher by what it does |
 | `.devcontainer/devcontainer.json` | open | `initializeCommand` medium (runs on your host); other commands info; privileged/docker.sock high |
 | `.claude/settings*.json` hooks, `statusLine`, `apiKeyHelper` | open | medium, escalated by command |
 | `.claude/settings*.json` `env` `*_BASE_URL`, proxies, `NODE_OPTIONS`; `enableAllProjectMcpServers`; `bypassPermissions` | open | high |

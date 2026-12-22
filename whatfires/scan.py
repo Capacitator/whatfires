@@ -255,6 +255,13 @@ class Scanner:
                 self.npmrc(rel)
             elif base == ".yarnrc.yml":
                 self.yarnrc(rel)
+            elif base == ".yarnrc":
+                self.yarnrc_classic(rel)
+            elif base == "binding.gyp":
+                self.node_gyp(rel)
+            elif base in (".pnpmfile.cjs", "pnpmfile.js"):
+                self.entry("medium", "install", "pnpmfile", f"{base} is loaded and run by every pnpm install", rel,
+                           self.read(rel) or "", "", "it is plain JavaScript and is not listed in package.json scripts")
             elif low.endswith("devcontainer.json"):
                 self.devcontainer(rel)
             elif low.endswith(".claude/settings.json") or low.endswith(".claude/settings.local.json"):
@@ -413,6 +420,25 @@ class Scanner:
                          line.strip())
             if re.match(r"\s*-\s*path:\s*\S+", line) and "plugins" in text:
                 self.add("medium", "install", "yarn-plugin", "yarn plugin loaded from the repo", rel, n, "", line.strip())
+
+    def yarnrc_classic(self, rel):
+        text = self.read(rel) or ""
+        for n, line in enumerate(text.splitlines(), 1):
+            m = re.match(r"\s*yarn-path\s+['\"]?([^'\"\s]+)", line)
+            if m:
+                ok = bool(re.match(r"(?:\./)?\.yarn/releases/yarn-", m.group(1)))
+                self.add("info" if ok else "high", "install", "yarn-path",
+                         "yarn will run a JavaScript file shipped in the repo", rel, n,
+                         "normal for repos that pin Yarn" if ok else "yarn-path is not the usual .yarn/releases/ location",
+                         line.strip())
+
+    def node_gyp(self, rel):
+        text = self.read(rel) or ""
+        runs = re.search(r"<!@?\(|['\"]action['\"]\s*:", text)
+        self.entry("medium" if runs else "info", "install", "node-gyp",
+                   "binding.gyp makes npm install run a node-gyp build", rel, text, "",
+                   "it has commands of its own (actions or <!(...) expansions) that run during npm install, "
+                   "with no script in package.json" if runs else "a native addon build; npm starts it without any script in package.json")
 
     def devcontainer(self, rel):
         text = self.read(rel) or ""
