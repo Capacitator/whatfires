@@ -74,6 +74,12 @@ class Hostile(unittest.TestCase):
         Scanner(d).run()
         self.assertLess(time.time() - t, 10)
 
+    def test_overlong_file_name_in_a_command_cannot_blank_the_finding(self):
+        for junk in ("a" * 300, "x/" * 3000 + "y"):
+            r = scan({"package.json": json.dumps({"scripts": {"postinstall": CURL + "; node " + junk, "prepare": CURL}})})
+            self.assertEqual([f.rule for f in r.findings], ["npm-lifecycle", "npm-lifecycle"])
+            self.assertEqual(rules(r, "high"), {"npm-lifecycle"})
+
     def test_giant_single_line_is_fast(self):
         t = time.time()
         scan({"setup.py": "curl " * 190_000, "CLAUDE.md": "<!--" * 200_000, "Makefile": ("a  " * 300_000)})
