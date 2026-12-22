@@ -135,9 +135,9 @@ class Scanner:
             starts.insert(0, base / cd.group(2))
             starts.insert(0, self.root / cd.group(2))
         cands = [m.group(2) for m in self._RUNNER.finditer(cmd)]
-        m = re.match(r"\s*(\.(?:/|cursor/)[^\s;&|]+)", cmd)
+        m = re.match(r"\s*(['\"]?)(\.(?:/|cursor/)[^\s;&|'\"]+)\1", cmd)
         if m:
-            cands.append(m.group(1))
+            cands.append(m.group(2))
         for cand in cands:
             if cand.startswith(("-", "/", "~", "http")):
                 continue

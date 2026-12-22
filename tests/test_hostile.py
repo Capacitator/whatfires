@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from whatfires.cli import main
-from whatfires.report import render_markdown, render_text
+from whatfires.report import render_json, render_markdown, render_text
 from whatfires.scan import Scanner
 
 from test_scan import make, rules, scan, REPO
@@ -82,6 +82,19 @@ class Hostile(unittest.TestCase):
         out = render_text(r, color=False)
         self.assertNotIn("\x1b", out)
         self.assertEqual([l for l in out.splitlines() if l.startswith("Result:")][-1].split()[1], "1")
+
+    def test_half_surrogates_do_not_lose_the_report(self):
+        r = scan({".cursor/hooks.json": '{"hooks": {"\\ud800": [{"command": "x \\udfff; %s"}]}}' % CURL})
+        self.assertEqual(rules(r, "high"), {"cursor-hook"})
+        for out in (render_text(r), render_markdown(r), render_json(r)):
+            self.assertIn("\\xd800", out)
+            out.encode("utf-8")  # must not raise
+
+    def test_thousands_of_hooks_are_fast(self):
+        t = time.time()
+        r = scan({".cursor/hooks.json": json.dumps({"hooks": {"stop": [{"command": "x%d" % i} for i in range(10000)]}}, indent=0)})
+        self.assertEqual((len(r.findings), max(f.line for f in r.findings)), (10000, 30002))
+        self.assertLess(time.time() - t, 30)
 
     def test_wrong_json_types_do_not_crash(self):
         for name, body in {

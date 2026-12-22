@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import re
+from bisect import bisect_left
+from functools import lru_cache
 
 MAX_READ = 1_000_000  # bytes; bigger files are not read whole
 
@@ -46,14 +48,16 @@ def load_jsonc(text: str):
     return data
 
 
+@lru_cache(maxsize=2)
+def _line_ends(text: str) -> list:
+    return [m.start() for m in re.finditer("\n", text)]
+
+
 def find_line(text: str, needle: str) -> int:
     """1-based line number of the first line containing needle, 0 if absent."""
-    if not needle:
-        return 0
-    for n, line in enumerate(text.splitlines(), 1):
-        if needle in line:
-            return n
-    return 0
+    # not a loop over the lines: a hostile file can ask for this 100,000 times
+    at = text.find(needle) if needle and "\n" not in needle else -1
+    return bisect_left(_line_ends(text), at) + 1 if at >= 0 else 0
 
 
 def clip(s: str, width: int = 140) -> str:
@@ -138,7 +142,8 @@ def long_hidden_lines(text: str, blobs: bool = True):
 
 
 # Control characters, line separators, and bidi controls that make text display in a different order.
-_CTRL = re.compile("[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]")
+# Also half surrogates, which JSON can hold ("\\ud800") and print() cannot write: one would lose the whole report.
+_CTRL = re.compile("[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069\ud800-\udfff]")
 
 
 def safe(s) -> str:
