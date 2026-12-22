@@ -29,6 +29,7 @@ File names are matched without looking at upper/lower case: on macOS and Windows
 | `.pth` with `import`, `sitecustomize.py`, `usercustomize.py` | build | high / medium |
 | `requirements*.txt`, `Pipfile` index overrides and URL dependencies | install | medium |
 | `pyproject.toml` `backend-path` | install | medium |
+| `pyproject.toml` `[build-system] requires` with a URL (`name @ https://...`) | install | medium |
 | `.pre-commit-config.yaml` local hooks, `.husky/*` | commit | info |
 | `.gitmodules` `update = !cmd`, `ext::`/`file:` URLs | install | high |
 | `build.rs`, `.cargo/config.toml` runner/linker/wrapper | build | info / medium |

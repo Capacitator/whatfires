@@ -10,6 +10,11 @@ import re
 import stat
 from pathlib import Path
 
+try:
+    import tomllib
+except ImportError:  # Python 3.10
+    tomllib = None
+
 from .model import Finding, Report, SEV_RANK
 from .text import MAX_READ, analyze_text, clip, find_line, load_jsonc, long_hidden_lines, safe
 
@@ -626,6 +631,46 @@ class Scanner:
         if m:
             self.add("medium", "install", "pyproject-backend-path", "build backend is loaded from inside the repo", rel,
                      find_line(text, "backend-path"), "pip will import and run Python code that ships in the repo", m.group(0).strip())
+        for req in self.build_requires(text):
+            if re.match(r"[^@;]+@\s*[a-z][a-z0-9+.-]*:", req, re.I):  # PEP 508: name @ https://...
+                self.add("medium", "install", "pyproject-build-url", "build requirement is installed from a URL", rel,
+                         find_line(text, req), "pip downloads it and runs its code while building this project, "
+                         "before anything of the project itself is installed", req)
+
+    @staticmethod
+    def build_requires(text):
+        """The strings in [build-system] requires."""
+        if tomllib:
+            try:
+                table = tomllib.loads(text.lstrip("\ufeff")).get("build-system")
+                reqs = table.get("requires") if isinstance(table, dict) else None
+                return [q for q in reqs if isinstance(q, str)] if isinstance(reqs, list) else []
+            except (ValueError, RecursionError):
+                pass  # not valid TOML: fall back to reading it as text
+        out, inside, section = [], False, ""
+        for line in text.splitlines():
+            if not inside:
+                if line.lstrip().startswith("["):
+                    section = re.sub(r"[\s\"']", "", line.split("#")[0])
+                    continue
+                key, _, line = line.partition("=")
+                key = re.sub(r"[\s\"']", "", key)
+                if (section, key) == ("", "build-system"):  # build-system = { requires = [...] }
+                    m = re.match(r"\s*\{(?:.*,)?\s*[\"']?requires[\"']?\s*=(.*)", line)
+                    line = m.group(1) if m else ""
+                    inside = bool(m)
+                else:
+                    inside = (section, key) in (("[build-system]", "requires"), ("", "build-system.requires"))
+            if inside:
+                # strings first, so a "#" or "]" inside one (pkg[extra] @ url#egg) is not taken for syntax
+                for tok in re.finditer(r"\"([^\"]*)\"|'([^']*)'|(#)|(\])", line):
+                    if tok.group(3):
+                        break
+                    if tok.group(4):
+                        inside = False
+                        break
+                    out.append(tok.group(1) or tok.group(2) or "")
+        return out
 
     def precommit(self, rel):
         text = self.read(rel) or ""
