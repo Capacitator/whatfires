@@ -5,6 +5,7 @@
 | Place | when | Reported as |
 |---|---|---|
 | `.vscode/tasks.json` task with `runOn: folderOpen` | open | medium; high if the command downloads/pipes/decodes/reads credentials, or the script it runs does |
+| tasks that a `folderOpen` task pulls in with `dependsOn`, nested ones too | open | same rating, one line per command |
 | `.vscode/tasks.json` other tasks | build | only if the command itself looks risky |
 | `.vscode/settings.json`, `*.code-workspace` | open | high: Workspace Trust off, automatic tasks on, `*Path`/`executablePath` pointing inside the repo; medium: custom automation terminal |
 | `package.json` `preinstall/install/postinstall/prepare` | install | info; escalated by what the command (and the script file it runs) does |

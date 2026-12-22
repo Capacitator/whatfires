@@ -312,38 +312,76 @@ class Scanner:
             return
         self._tasks(rel, text, data)
 
+    @staticmethod
+    def _task_command(t):
+        args = t.get("args") if isinstance(t.get("args"), list) else []
+        cmd = " ".join(str(x) for x in [t.get("command", "")] + [
+            a if isinstance(a, str) else a.get("value", "") if isinstance(a, dict) else str(a)
+            for a in args])
+        if t.get("type") in ("npm", "gulp", "grunt", "shell") and t.get("script") and not t.get("command"):
+            cmd = f"npm run {t['script']}"
+        for plat in ("windows", "osx", "linux"):
+            p = t.get(plat)
+            if isinstance(p, dict) and p.get("command"):
+                pa = p.get("args") if isinstance(p.get("args"), list) else []
+                cmd += " " + str(p["command"]) + " " + " ".join(str(a) for a in pa)
+        return cmd.strip()
+
+    @staticmethod
+    def _task_deps(t):
+        """Names of the tasks VS Code runs before this one."""
+        deps = t.get("dependsOn")
+        names = []
+        for d in deps if isinstance(deps, list) else [deps]:
+            if isinstance(d, dict):  # {"type": "npm", "script": "x"} or {"task": "label"}
+                d = d.get("task") or (f"npm: {d['script']}" if d.get("script") else None)
+            if isinstance(d, str) and d:
+                names.append(d)
+        return names
+
     def _tasks(self, rel, text, data):
-        tasks = data.get("tasks") if isinstance(data.get("tasks"), list) else []
+        tasks = [t for t in data["tasks"] if isinstance(t, dict)] if isinstance(data.get("tasks"), list) else []
+        by_label = {}  # label -> every task with it; which duplicate wins is up to VS Code, so keep all
         for t in tasks:
-            if not isinstance(t, dict):
-                continue
-            args = t.get("args") if isinstance(t.get("args"), list) else []
-            cmd = " ".join(str(x) for x in [t.get("command", "")] + [
-                a if isinstance(a, str) else a.get("value", "") if isinstance(a, dict) else str(a)
-                for a in args])
-            if t.get("type") in ("npm", "gulp", "grunt", "shell") and t.get("script") and not t.get("command"):
-                cmd = f"npm run {t['script']}"
-            for plat in ("windows", "osx", "linux"):
-                p = t.get(plat)
-                if isinstance(p, dict) and p.get("command"):
-                    pa = p.get("args") if isinstance(p.get("args"), list) else []
-                    cmd += " " + str(p["command"]) + " " + " ".join(str(a) for a in pa)
-            run_on = (t.get("runOptions") or {}).get("runOn") if isinstance(t.get("runOptions"), dict) else None
-            label = t.get("label") or t.get("taskName") or "(unnamed task)"
-            if run_on == "folderOpen" and not cmd.strip() and t.get("dependsOn"):
-                deps = t["dependsOn"] if isinstance(t["dependsOn"], list) else [t["dependsOn"]]
-                by_label = {x.get("label"): x for x in tasks if isinstance(x, dict)}
-                for d in deps:
-                    dt = by_label.get(d if isinstance(d, str) else (d or {}).get("task"))
-                    if isinstance(dt, dict):
-                        dargs = dt.get("args") if isinstance(dt.get("args"), list) else []
-                        cmd += " " + " ".join(str(x) for x in [dt.get("command", "")] + [a for a in dargs if isinstance(a, str)])
-            if run_on == "folderOpen":
-                self.entry("medium", "open", "vscode-folderopen",
-                           f'VS Code task "{label}" runs automatically on folder open', rel, cmd.strip(), text,
-                           "only the Workspace Trust prompt stands between this and your shell")
-            elif analyze_text(cmd):
-                self.entry("info", "build", "vscode-task", f'VS Code task "{label}" (manual)', rel, cmd.strip(), text)
+            names = {str(t[k]) for k in ("label", "taskName") if t.get(k)}
+            if t.get("type") == "npm" and t.get("script"):
+                names.add(f"npm: {t['script']}")  # the name VS Code gives an unlabelled npm task
+            for name in names:
+                by_label.setdefault(name, []).append(t)
+
+        def label(t):
+            return t.get("label") or t.get("taskName") or (
+                f"npm: {t['script']}" if t.get("type") == "npm" and t.get("script") else "(unnamed task)")
+
+        auto = [t for t in tasks if isinstance(t.get("runOptions"), dict) and t["runOptions"].get("runOn") == "folderOpen"]
+        seen = {id(t) for t in auto}  # each task is reported once, so a dependency loop ends too
+        why = "only the Workspace Trust prompt stands between this and your shell"
+        queue = [(t, label(t), None) for t in auto]
+        for t, first, parent in queue:  # grows while we walk the dependencies
+            cmd = self._task_command(t)
+            resolved, missing = False, []
+            for name in self._task_deps(t):
+                found = by_label.get(name, [])
+                if not found and name.startswith("npm: "):  # VS Code offers package.json scripts as tasks
+                    found = by_label[name] = [{"label": name, "type": "npm", "script": name[5:].split(" - ")[0]}]
+                if not found:
+                    missing.append(name)
+                for dep in found:
+                    resolved = True
+                    if id(dep) not in seen:
+                        seen.add(id(dep))
+                        queue.append((dep, first, label(t)))
+            if not cmd and resolved and not missing:
+                continue  # it only groups other tasks, and those are reported themselves
+            title = f'VS Code task "{label(t)}" runs automatically on folder open'
+            if parent is not None:
+                title += f' (dependsOn of "{first}"' + (f' via "{parent}")' if parent != first else ")")
+            self.entry("medium", "open", "vscode-folderopen", title, rel, cmd, text,
+                       why + (f"; also starts {clip(', '.join(missing), 80)}, not defined in this file" if missing else ""))
+        for t in tasks:
+            cmd = self._task_command(t)
+            if id(t) not in seen and analyze_text(cmd):
+                self.entry("info", "build", "vscode-task", f'VS Code task "{label(t)}" (manual)', rel, cmd, text)
 
     def vscode_settings(self, rel):
         text = self.read(rel) or ""
