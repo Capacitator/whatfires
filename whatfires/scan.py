@@ -35,6 +35,7 @@ DISGUISE_MAGIC = {
 
 AI_TEXT_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules", ".windsurfrules",
                  ".github/copilot-instructions.md")
+AI_TEXT_LOWER = {name.lower() for name in AI_TEXT_FILES}
 # Always suspicious: bidi controls and Unicode "tag" characters. Zero-width characters only count
 # when they sit between plain ASCII (emoji and Indic scripts use them legitimately).
 INVISIBLE = re.compile("[\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]|(?<=[\x20-\x7e])[\u200b-\u200d\u2060\u2062\u2063](?=[\x20-\x7e])")
@@ -160,7 +161,8 @@ class Scanner:
         if depth < 2:
             for m in re.finditer(r"\b(?:npm|pnpm|yarn|bun)\s+(?:run(?:-script)?\s+)?([\w:.-]+)", cmd):
                 name = m.group(1)
-                for pj in (base / "package.json", self.root / "package.json"):
+                own = [self.root / from_path] if from_path.lower().endswith("package.json") else []
+                for pj in (*own, base / "package.json", self.root / "package.json"):
                     body = self.read(self.rel(pj)) if pj.is_file() and not pj.is_symlink() else None
                     data = load_jsonc(body) if body else None
                     sc = data.get("scripts") if isinstance(data, dict) else None
@@ -175,7 +177,7 @@ class Scanner:
         files = []
         self._bare = []  # folders that look like a bare git repository
         SYMLINK_NAMES = (".vscode", ".claude", ".cursor", ".devcontainer", ".husky", ".gemini", ".mcp.json",
-                         "tasks.json", "settings.json", "package.json", ".npmrc", ".envrc", "setup.py", "AGENTS.md", "CLAUDE.md")
+                         "tasks.json", "settings.json", "package.json", ".npmrc", ".envrc", "setup.py", "agents.md", "claude.md")  # lower case
         truncated = False
         for dirpath, dirnames, filenames in os.walk(self.root, followlinks=False):
             # dot-folders first: that is where editors and AI tools keep auto-run config
@@ -186,7 +188,7 @@ class Scanner:
                 dp = Path(dirpath) / d
                 if dp.is_symlink():
                     dirnames.remove(d)
-                    if d in SYMLINK_NAMES:
+                    if d.lower() in SYMLINK_NAMES:
                         self.add("medium", "open", "symlink", f"{d} is a symlink", self.rel(dp), 0,
                                  "an editor or tool may follow it; it was not scanned. Check where it points")
             for fn in sorted(filenames):
@@ -196,18 +198,18 @@ class Scanner:
                 except OSError:
                     continue
                 if stat.S_ISLNK(mode):
-                    if fn in ("AGENTS.md", "CLAUDE.md"):
+                    if fn.lower() in ("agents.md", "claude.md"):
                         try:  # CLAUDE.md -> AGENTS.md inside the repo is a common, harmless setup
                             tgt = p.resolve()
                             tgt.relative_to(self.root)
-                            if tgt.is_file() and tgt.name in AI_TEXT_FILES:
+                            if tgt.is_file() and tgt.name.lower() in AI_TEXT_LOWER:
                                 continue
                         except (ValueError, OSError, RuntimeError):
                             pass
                     # git keeps symlinks, and npm, VS Code and the rest read straight through them.
                     # A link to a file inside the repo is scanned under the link's own name.
                     target = self.link_target(p)
-                    if fn in SYMLINK_NAMES or fn.endswith(".code-workspace"):
+                    if fn.lower() in SYMLINK_NAMES or fn.lower().endswith(".code-workspace"):
                         self.add("medium", "open", "symlink", f"{fn} is a symlink", self.rel(p), 0,
                                  "an editor or tool may follow it; " + ("check where it points" if target else
                                  "it was not scanned. Check where it points"))
@@ -243,8 +245,10 @@ class Scanner:
 
     def dispatch(self, rel):
         if True:
-            base = rel.rsplit("/", 1)[-1]
+            # macOS and Windows open PACKAGE.JSON when a tool asks for package.json, so ignore case.
             low = rel.lower()
+            base = low.rsplit("/", 1)[-1]
+            shown = rel.rsplit("/", 1)[-1]
             if low.endswith(".vscode/tasks.json"):
                 self.vscode_tasks(rel)
             elif low.endswith(".vscode/settings.json") or low.endswith(".code-workspace"):
@@ -260,7 +264,7 @@ class Scanner:
             elif base == "binding.gyp":
                 self.node_gyp(rel)
             elif base in (".pnpmfile.cjs", "pnpmfile.js"):
-                self.entry("medium", "install", "pnpmfile", f"{base} is loaded and run by every pnpm install", rel,
+                self.entry("medium", "install", "pnpmfile", f"{shown} is loaded and run by every pnpm install", rel,
                            self.read(rel) or "", "", "it is plain JavaScript and is not listed in package.json scripts")
             elif low.endswith("devcontainer.json"):
                 self.devcontainer(rel)
@@ -274,9 +278,9 @@ class Scanner:
                 self.mise(rel)
             elif base == "setup.py":
                 self.setup_py(rel)
-            elif base in ("sitecustomize.py", "usercustomize.py") or base.endswith(".pth"):
+            elif shown in ("sitecustomize.py", "usercustomize.py") or shown.endswith(".pth"):  # Python checks the case
                 self.python_autoload(rel)
-            elif base in ("requirements.txt", "Pipfile") or base.startswith("requirements") and base.endswith(".txt"):
+            elif base in ("requirements.txt", "pipfile") or base.startswith("requirements") and base.endswith(".txt"):
                 self.requirements(rel)
             elif base == "pyproject.toml":
                 self.pyproject(rel)
@@ -288,20 +292,20 @@ class Scanner:
                 self.gitmodules(rel)
             elif base in ("build.rs",) or low.endswith(".cargo/config.toml") or low.endswith(".cargo/config"):
                 self.cargo(rel)
-            elif base == "Makefile" or base == "makefile" or base == "GNUmakefile":
+            elif base in ("makefile", "gnumakefile"):
                 self.generic_script(rel, "build", "makefile", "Makefile")
             elif base in ("conftest.py",):
                 self.generic_script(rel, "build", "conftest", "pytest conftest.py")
             elif CONFIG_NAMES.match(base):
-                self.generic_script(rel, "build", "toolconfig", f"{base} (executed by its tool)")
+                self.generic_script(rel, "build", "toolconfig", f"{shown} (executed by its tool)")
             elif base.endswith((".sh", ".bash", ".zsh", ".ps1", ".bat", ".cmd")):
-                self.generic_script(rel, "build", "script", f"script {base}")
-            ext = os.path.splitext(base)[1].lower()
+                self.generic_script(rel, "build", "script", f"script {shown}")
+            ext = os.path.splitext(base)[1]
             if ext in DISGUISE_MAGIC:
                 self.disguised(rel, ext)
             if ext in (".js", ".cjs", ".mjs", ".ts", ".py", ".sh", ".php", ".rb") and not self.is_vendored(rel):
                 self.hidden_lines(rel)
-            if rel in AI_TEXT_FILES or low.startswith((".cursor/rules/", ".claude/commands/", ".claude/agents/")):
+            if low in AI_TEXT_LOWER or low.startswith((".cursor/rules/", ".claude/commands/", ".claude/agents/")):
                 self.ai_text(rel)
 
     # ----- detectors -------------------------------------------------------
@@ -589,7 +593,7 @@ class Scanner:
 
     def requirements(self, rel):
         text = self.read(rel) or ""
-        if rel.endswith("Pipfile"):
+        if rel.lower().endswith("pipfile"):
             for n, line in enumerate(text.splitlines(), 1):
                 m = re.match(r"\s*url\s*=\s*['\"]([^'\"]+)", line)
                 if m and not m.group(1).startswith("https://pypi.org"):
@@ -651,7 +655,7 @@ class Scanner:
 
     def cargo(self, rel):
         text = self.read(rel) or ""
-        if rel.endswith("build.rs"):
+        if rel.lower().endswith("build.rs"):
             self.entry("info", "build", "cargo-build-rs", "build.rs is compiled and run by cargo build", rel, text, text)
         else:
             for key in ("runner", "rustc-wrapper", "linker"):
