@@ -147,9 +147,10 @@ class Scanner:
                     try:
                         q = (start / (cand + suf)).resolve()
                         q.relative_to(self.root)
+                        found = q.is_file()  # raises on e.g. a 300-character name
                     except (ValueError, OSError, RuntimeError):
                         continue
-                    if q.is_file():
+                    if found:
                         hit = self.rel(q)
                         break
                 if hit:
