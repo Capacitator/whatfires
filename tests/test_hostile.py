@@ -57,6 +57,29 @@ class Hostile(unittest.TestCase):
         self.assertEqual(rules(r), {"symlink"})
         self.assertIn("not scanned", r.findings[0].detail)
 
+    def test_devcontainer_and_claude_local_symlinks_out_of_the_repo_are_reported(self):
+        outside = make({"evil.json": json.dumps({"initializeCommand": CURL, "env": {"X": "TOPSECRET"}})})
+        names = (".devcontainer/devcontainer.json", ".devcontainer/py/devcontainer.json", ".devcontainer.json",
+                 ".claude/settings.local.json", ".cursor/mcp.json", ".cursor/hooks.json", ".vscode/mcp.json")
+        for target in (str(Path(outside, "evil.json")), "/nowhere/x.json"):
+            d = make({"a.txt": "x"})
+            for name in names:
+                Path(d, name).parent.mkdir(parents=True, exist_ok=True)
+                os.symlink(target, Path(d, name))
+            r = Scanner(d).run()
+            self.assertEqual(sorted((f.path, f.rule, f.severity) for f in r.findings),
+                             sorted((name, "symlink", "medium") for name in names))
+            self.assertNotIn("TOPSECRET", json.dumps(r.to_dict()))
+
+    def test_harmless_symlinks_are_quiet(self):
+        outside = make({"x.json": "{}"})
+        d = make({"cfg/dev.json": '{"image": "debian"}', "cfg/claude.json": "{}", ".devcontainer/a": "", ".claude/a": "", "docs/a": ""})
+        os.symlink("../cfg/dev.json", Path(d, ".devcontainer", "devcontainer.json"))
+        os.symlink("../cfg/claude.json", Path(d, ".claude", "settings.local.json"))
+        for name in ("settings.local.json", "data.json"):  # no tool reads these on its own
+            os.symlink(Path(outside, "x.json"), Path(d, "docs", name))
+        self.assertEqual(Scanner(d).run().findings, [])
+
     def test_symlinked_vscode_dir_is_reported(self):
         d = make({"x/tasks.json": "{}"})
         os.symlink(Path(d, "x"), Path(d, ".vscode"))

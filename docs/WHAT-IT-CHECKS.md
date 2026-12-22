@@ -19,6 +19,7 @@ File names are matched without looking at upper/lower case: on macOS and Windows
 | `binding.gyp` (npm runs node-gyp on install, no script needed) | install | info; medium with actions or `<!(...)`; higher by what they do |
 | `.pnpmfile.cjs` / `pnpmfile.js` | install | medium, higher by what it does |
 | `.devcontainer/devcontainer.json` | open | `initializeCommand` medium (runs on your host); other commands info; privileged/docker.sock high |
+| `devcontainer.json`, `.claude/settings.local.json`, `.cursor/mcp.json`, `.cursor/hooks.json`, `.vscode/mcp.json` that are symlinks out of the folder (or to nothing) | open | medium; the target is never read |
 | `.claude/settings*.json` hooks, `statusLine`, `apiKeyHelper` | open | medium, escalated by command |
 | `.claude/settings*.json` `env` `*_BASE_URL`, proxies, `NODE_OPTIONS`; `enableAllProjectMcpServers`; `bypassPermissions` | open | high |
 | `.cursor/hooks.json` commands | open | medium, escalated by command and by the script it runs |
