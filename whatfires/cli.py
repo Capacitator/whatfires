@@ -16,7 +16,8 @@ def main(argv=None) -> int:
         description="Show what a repo will run when you open, install or build it. Never executes anything from the repo.")
     ap.add_argument("path", nargs="?", default=".", help="folder to inspect (default: current folder)")
     output = ap.add_mutually_exclusive_group()
-    output.add_argument("--format", choices=("text", "json", "markdown"), default="text")
+    output.add_argument("--format", choices=("text", "json", "markdown"), default="text",
+                        help="output format (default: text); markdown is for issues and chats")
     output.add_argument("--json", dest="format", action="store_const", const="json", help="alias for --format json")
     ap.add_argument("--min", choices=SEVERITIES, default="info", dest="min_sev", help="hide findings below this level")
     ap.add_argument("--fail-on", choices=SEVERITIES, help="exit 1 if any finding is at or above this level")

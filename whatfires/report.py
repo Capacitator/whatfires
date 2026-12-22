@@ -47,7 +47,6 @@ def render_markdown(report: Report, min_severity: str = "info") -> str:
 
 
 def render_text(report: Report, color: bool = False, min_severity: str = "info") -> str:
-
     def c(name, s):
         return f"{COLORS[name]}{s}{COLORS['reset']}" if color else s
 
