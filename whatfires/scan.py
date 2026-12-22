@@ -46,6 +46,7 @@ class Scanner:
         self.max_files = max_files
         self.report = Report(root=str(self.root))
         self._text_cache: dict = {}
+        self._links: dict = {}  # rel path of a symlink -> the regular file inside the root it points to
 
     # ----- plumbing --------------------------------------------------------
     def rel(self, p: Path) -> str:
@@ -55,7 +56,7 @@ class Scanner:
         """Text of a file inside the root, or None. Never follows symlinks out of the root."""
         if rel in self._text_cache:
             return self._text_cache[rel]
-        p = self.root / rel
+        p = self._links.get(rel) or self.root / rel
         text = None
         try:
             st = os.lstat(p)
@@ -69,6 +70,15 @@ class Scanner:
             text = None
         self._text_cache[rel] = text
         return text
+
+    def link_target(self, p: Path):
+        """The regular file inside the root that symlink p ends at, or None."""
+        try:
+            t = p.resolve(strict=True)
+            t.relative_to(self.root)
+            return t if stat.S_ISREG(os.lstat(t).st_mode) else None
+        except (ValueError, OSError, RuntimeError):
+            return None
 
     def add(self, sev, when, rule, title, path, line=0, detail="", snippet=""):
         self.report.findings.append(
@@ -190,11 +200,17 @@ class Scanner:
                                 continue
                         except (ValueError, OSError, RuntimeError):
                             pass
+                    # git keeps symlinks, and npm, VS Code and the rest read straight through them.
+                    # A link to a file inside the repo is scanned under the link's own name.
+                    target = self.link_target(p)
                     if fn in SYMLINK_NAMES or fn.endswith(".code-workspace"):
                         self.add("medium", "open", "symlink", f"{fn} is a symlink", self.rel(p), 0,
-                                 "an editor or tool may follow it; it was not scanned. Check where it points")
-                    continue
-                if not stat.S_ISREG(mode):
+                                 "an editor or tool may follow it; " + ("check where it points" if target else
+                                 "it was not scanned. Check where it points"))
+                    if target is None:
+                        continue
+                    self._links[self.rel(p)] = target
+                elif not stat.S_ISREG(mode):
                     continue  # FIFOs, sockets, devices: never open them
                 files.append(p)
                 if len(files) >= self.max_files:

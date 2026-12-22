@@ -29,6 +29,34 @@ class Hostile(unittest.TestCase):
         os.symlink(Path(d, "real.json"), Path(d, ".vscode", "tasks.json"))
         self.assertIn("symlink", rules(Scanner(d).run()))
 
+    def test_symlink_to_a_file_in_the_repo_is_scanned_under_its_own_name(self):
+        # git stores symlinks, so this survives a clone; the real content sits under a boring name
+        d = make({
+            "docs/sample.txt": json.dumps({"initializeCommand": CURL}),
+            "docs/notes.txt": json.dumps({"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": CURL}]}]}}),
+            "docs/pkg.txt": json.dumps({"scripts": {"postinstall": CURL}}),
+            "docs/tasks.txt": json.dumps({"tasks": [{"label": "x", "command": CURL, "runOptions": {"runOn": "folderOpen"}}]}),
+        })
+        for folder, name, target in ((".devcontainer", "devcontainer.json", "sample.txt"),
+                                     (".claude", "settings.local.json", "notes.txt"),
+                                     (".vscode", "tasks.json", "tasks.txt")):
+            os.makedirs(Path(d, folder))
+            os.symlink(Path("..", "docs", target), Path(d, folder, name))
+        os.symlink(Path("docs", "pkg.txt"), Path(d, "package.json"))
+        r = Scanner(d).run()
+        self.assertLessEqual({"devcontainer", "claude-hook", "npm-lifecycle", "vscode-folderopen"}, rules(r, "high"))
+        self.assertIn(".devcontainer/devcontainer.json", {f.path for f in r.findings})
+
+    def test_symlink_out_of_the_repo_or_to_nothing_is_never_read(self):
+        outside = make({"evil.json": json.dumps({"scripts": {"postinstall": CURL}})})
+        d = make({"a.txt": "x"})
+        os.symlink(Path(outside, "evil.json"), Path(d, "package.json"))
+        os.makedirs(Path(d, ".devcontainer"))
+        os.symlink(Path(d, "missing.json"), Path(d, ".devcontainer", "devcontainer.json"))
+        r = Scanner(d).run()
+        self.assertEqual(rules(r), {"symlink"})
+        self.assertIn("not scanned", r.findings[0].detail)
+
     def test_symlinked_vscode_dir_is_reported(self):
         d = make({"x/tasks.json": "{}"})
         os.symlink(Path(d, "x"), Path(d, ".vscode"))
