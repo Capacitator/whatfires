@@ -148,11 +148,11 @@ class Hostile(unittest.TestCase):
             self.assertLess(time.process_time() - t, 5, filler[:20])
 
     def test_long_chain_of_jobs_is_fast(self):
-        t = time.time()
+        t = time.process_time()
         body = BAD[BAD.index("    runs-on"):]
         jobs = "".join(f"  j{i}:\n    needs: j{i - 1}\n" + body for i in range(4000))
         self.assertTrue(wf("on: pull_request_target\njobs:\n" + jobs))
-        self.assertLess(time.time() - t, 10)
+        self.assertLess(time.process_time() - t, 10)
 
 
 if __name__ == "__main__":

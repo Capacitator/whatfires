@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from whatfires.cli import main
+from whatfires.report import render_text
 from whatfires.scan import Scanner
 from whatfires.text import analyze_text, load_jsonc, strip_jsonc
 
@@ -85,6 +86,31 @@ class IgnoreFileTests(unittest.TestCase):
                 self.assertEqual(main([d, "--fail-on", "high", *args]), code)
         self.assertIn("Every finding is listed in .whatfires-ignore.", out.getvalue())
         self.assertNotIn("Nothing in this folder runs by itself", out.getvalue())
+
+    def test_hiding_low_findings_does_not_claim_the_folder_is_clean(self):
+        d = make({"package.json": self.FILES["package.json"], "setup.py": "from setuptools import setup\nsetup()\n",
+                  ".whatfires-ignore": self.known})
+        r = Scanner(d, use_ignore_file=True).run()
+        self.assertEqual({f.severity for f in r.findings}, {"info"})
+        out = render_text(r, min_severity="high")
+        self.assertIn("left out by .whatfires-ignore", out)
+        self.assertNotIn("Nothing in this folder runs by itself", out)
+
+    def test_huge_ignore_file_does_not_flood_the_report(self):
+        r = self.scan("\n".join(f"x:{i}" for i in range(50_000)) + "\n" + "y" * 5000)
+        self.assertEqual(len(r.findings), len(self.before))
+        self.assertLess(len(r.notes), 30)
+        self.assertLess(max(map(len, r.notes)), 300)
+        self.assertIn("49981 more entries match nothing", " ".join(r.notes))
+
+    def test_ignore_file_that_is_a_link_out_of_the_repo_is_not_read(self):
+        outside = make({"list": self.known + "\nTOPSECRET"})
+        d = make(self.FILES)
+        symlink(Path(outside, "list"), Path(d, ".whatfires-ignore"))
+        r = Scanner(d, use_ignore_file=True).run()
+        self.assertEqual((len(r.findings), r.ignored), (len(self.before), 0))
+        self.assertNotIn("TOPSECRET", json.dumps(r.to_dict()))
+        self.assertIn("could not be read", " ".join(r.notes))
 
 
 class JsoncTests(unittest.TestCase):

@@ -283,7 +283,10 @@ class Scanner:
         self.report.ignored = len(self.report.findings) - len(kept)
         self.report.findings = kept
         self.report.notes.append(f"{self.report.ignored} finding(s) ignored by {IGNORE_FILE}")
-        self.report.notes.extend(f"{IGNORE_FILE}: nothing matches {e}" for e in entries if e not in used)
+        unused = [e for e in entries if e not in used]
+        self.report.notes.extend(f"{IGNORE_FILE}: nothing matches {clip(e, 200)}" for e in unused[:20])
+        if len(unused) > 20:
+            self.report.notes.append(f"{IGNORE_FILE}: {len(unused) - 20} more entries match nothing")
 
     def dispatch(self, rel):
         if True:

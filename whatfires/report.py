@@ -56,6 +56,8 @@ def render_text(report: Report, color: bool = False, min_severity: str = "info")
     out = [c("bold", f"whatfires: {report.root}"), c("dim", f"{report.files_seen} files looked at, nothing was executed"), ""]
     if not report.findings and report.ignored:
         out.append("Every finding is listed in .whatfires-ignore.")
+    elif not shown and report.ignored:
+        out.append(f"Nothing else at or above {min_severity} severity; some findings were left out by .whatfires-ignore.")
     elif not shown:
         out.append(c("green", "Nothing in this folder runs by itself on open, install or build that this tool knows about."))
         out.append(c("dim", "That is not a guarantee: it only checks the places listed in docs/WHAT-IT-CHECKS.md."))

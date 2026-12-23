@@ -117,6 +117,7 @@ npm-lifecycle:package.json
 `--json` shows the rule and path of each finding. An entry covers every finding of that rule in that file, also new ones, so keep the list short.
 The report always says how many findings were ignored, and which entries match nothing. Without the flag the file is not used,
 because a repo you don't trust could ship one to hide things.
+The same goes for CI on pull requests from strangers: the pull request can edit the ignore file, so review changes to it.
 
 ## Develop
 
