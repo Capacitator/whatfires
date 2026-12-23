@@ -17,6 +17,7 @@ except ImportError:  # Python 3.10
 
 from .model import Finding, Report, SEV_RANK
 from .text import MAX_READ, analyze_text, clip, find_line, load_jsonc, long_hidden_lines, safe
+from .workflows import risky_checkouts
 
 SKIP_DIRS = {"node_modules", ".git", ".hg", ".svn", "venv", ".venv", "__pycache__", "target",
              "dist", "build", "vendor", "third_party", ".next", ".tox", "site-packages", ".mypy_cache", "Pods", ".gradle"}
@@ -299,6 +300,8 @@ class Scanner:
                 self.pyproject(rel)
             elif base == ".pre-commit-config.yaml":
                 self.precommit(rel)
+            elif re.match(r"\.github/workflows/[^/]+\.ya?ml$", rel):
+                self.workflow(rel)
             elif low.startswith(".husky/") and not low.startswith(".husky/_") and base not in ("husky.sh",):
                 self.generic_script(rel, "commit", "husky", "Husky git hook")
             elif base == ".gitmodules":
@@ -683,6 +686,11 @@ class Scanner:
         if re.search(r"repo:\s*local", text):
             for m in re.finditer(r"^\s*entry:\s*(.+)$", text, re.M):
                 self.entry("info", "commit", "precommit-local", "pre-commit local hook", rel, m.group(1).strip(), text)
+
+    def workflow(self, rel):
+        for sev, job, line, why, snippet in risky_checkouts(self.read(rel) or ""):
+            self.add(sev, "ci", "workflow-pr-target", f'job "{job}" checks out pull request code under pull_request_target',
+                     rel, line, why, snippet)
 
     def generic_script(self, rel, when, rule, title):
         """Scripts the user has to choose to run. Quiet on purpose: `curl | sh` in an install

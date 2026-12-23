@@ -41,6 +41,7 @@ File names are matched without looking at upper/lower case: on macOS and Windows
 | `.git/config` exec options, active `.git/hooks/*` (folder copied from a zip/tar) | shell/commit | high |
 | `[include] path` in `.git/config` (the included file is checked too when it is inside the folder) | shell | high |
 | a committed folder laid out like a git repository (`HEAD`, `config`, `objects/`, `refs/`) whose `config` has exec options | shell | high |
+| `.github/workflows/*.yml` with `pull_request_target` that checks out the pull request's code | ci | high if a later step builds or runs that code; medium if not, or if there is a label/author/environment/permission gate, or only a read-only token |
 
 ## Command patterns
 
@@ -51,5 +52,6 @@ throw-away hosts (paste sites, webhooks, tunnels). See `COMMAND_RULES` in `whatf
 
 ## Not covered (yet)
 
-GitHub Actions (they run on GitHub, not on you), Dockerfiles, Gradle/Maven build files, Go `generate`,
+Other GitHub Actions problems (they run on GitHub, not on you): `workflow_run`, script injection through a pull request
+title, a checkout hidden in a reusable workflow, a script or an `env:` variable. Dockerfiles, Gradle/Maven build files, Go `generate`,
 Jupyter notebooks, obfuscated code inside ordinary source files. See the open issues.
