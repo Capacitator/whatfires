@@ -1,5 +1,7 @@
 # whatfires
 
+[English](../README.md) · **Español**
+
 **Mira qué ejecutará un repositorio cuando lo abras, lo instales o lo compiles. Antes de hacerlo.**
 
 ![Salida de whatfires en el repositorio de demostración](demo.svg)

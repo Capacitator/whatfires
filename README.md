@@ -1,5 +1,7 @@
 # whatfires
 
+**English** · [Español](docs/README.es.md)
+
 **See what a repo will run when you open it, install it or build it. Before you do.**
 
 ![whatfires output on the demo repo](docs/demo.svg)
