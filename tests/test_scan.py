@@ -22,6 +22,19 @@ def make(files: dict) -> str:
     return d
 
 
+def symlink(target, link):
+    """os.symlink, but skip the test on a machine that cannot make symlinks at all (Windows without the permission)."""
+    try:
+        os.symlink(target, link)
+    except (OSError, NotImplementedError):
+        with tempfile.TemporaryDirectory() as d:
+            try:
+                os.symlink("target", Path(d, "probe"))
+            except (OSError, NotImplementedError) as exc:
+                raise unittest.SkipTest(f"cannot create symlinks here: {exc}") from None
+        raise  # symlinks work here, so this one failed for a real reason
+
+
 def scan(files):
     return Scanner(make(files)).run()
 
@@ -270,7 +283,7 @@ class FileNameCaseTests(unittest.TestCase):
 
     def test_odd_case_symlink_is_reported(self):
         d = make({"a.txt": "x"})
-        os.symlink("/nowhere/x.json", Path(d, "Package.json"))
+        symlink("/nowhere/x.json", Path(d, "Package.json"))
         self.assertEqual([(f.rule, f.path) for f in Scanner(d).run().findings], [("symlink", "Package.json")])
 
     def test_harmless_odd_case_and_similar_names_are_quiet(self):
@@ -415,7 +428,7 @@ class SafetyTests(unittest.TestCase):
     def test_symlink_out_of_root_not_read(self):
         outside = make({"secret.txt": "TOPSECRET"})
         d = make({"package.json": '{"scripts":{"postinstall":"node link.js"}}'})
-        os.symlink(Path(outside, "secret.txt"), Path(d, "link.js"))
+        symlink(Path(outside, "secret.txt"), Path(d, "link.js"))
         r = Scanner(d).run()
         self.assertNotIn("TOPSECRET", json.dumps(r.to_dict()))
 
