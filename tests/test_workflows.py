@@ -143,9 +143,9 @@ class Hostile(unittest.TestCase):
         head = "on: pull_request_target\njobs:\n  a:\n    steps:\n      - uses: actions/checkout@v4\n"
         for filler in ("ref: " * 600 + "\n", "git fetch pull/ " * 180 + "\n", "      - run: a\n", "  j:\n", "  j%d: {}\n" % 1,
                        "        run: " + "sh a.a" * 400 + "\n", " " * 2900 + "x\n", "if: !" * 500 + "\n", "make" * 700 + "\n"):
-            t = time.time()
+            t = time.process_time()  # CPU time, so a busy machine does not fail this
             scan({".github/workflows/a.yml": head + filler * (900_000 // len(filler))})
-            self.assertLess(time.time() - t, 5, filler[:20])
+            self.assertLess(time.process_time() - t, 5, filler[:20])
 
     def test_long_chain_of_jobs_is_fast(self):
         t = time.time()
