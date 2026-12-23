@@ -74,8 +74,8 @@ class Hostile(unittest.TestCase):
     def test_harmless_symlinks_are_quiet(self):
         outside = make({"x.json": "{}"})
         d = make({"cfg/dev.json": '{"image": "debian"}', "cfg/claude.json": "{}", ".devcontainer/a": "", ".claude/a": "", "docs/a": ""})
-        symlink("../cfg/dev.json", Path(d, ".devcontainer", "devcontainer.json"))
-        symlink("../cfg/claude.json", Path(d, ".claude", "settings.local.json"))
+        symlink(Path("..", "cfg", "dev.json"), Path(d, ".devcontainer", "devcontainer.json"))
+        symlink(Path("..", "cfg", "claude.json"), Path(d, ".claude", "settings.local.json"))
         for name in ("settings.local.json", "data.json"):  # no tool reads these on its own
             symlink(Path(outside, "x.json"), Path(d, "docs", name))
         self.assertEqual(Scanner(d).run().findings, [])
