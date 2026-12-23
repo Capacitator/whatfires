@@ -116,3 +116,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). New detectors are the best contribution,
 
 MIT licensed.
 Translations: [Español](docs/README.es.md)
+
