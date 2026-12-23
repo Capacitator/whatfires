@@ -39,6 +39,7 @@ class Report:
     findings: list = field(default_factory=list)
     files_seen: int = 0
     notes: list = field(default_factory=list)
+    ignored: int = 0  # findings left out by .whatfires-ignore
 
     def worst(self) -> str:
         if not self.findings:
@@ -51,5 +52,6 @@ class Report:
             "worst": self.worst(),
             "files_seen": self.files_seen,
             "notes": self.notes,
+            "ignored": self.ignored,
             "findings": [f.to_dict() for f in self.findings],
         }
