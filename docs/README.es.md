@@ -17,6 +17,14 @@ whatfires enumera cada sitio de un repositorio en el que se ejecuta código sin 
 
 Solo lee archivos. No ejecuta, instala ni importa nada del repositorio que escanea, así que es seguro ejecutarlo sobre un repositorio en el que aún no confías.
 
+## Por qué existe esto
+
+Las herramientas de seguridad existentes buscan *código malicioso*: paquetes comprometidos, secretos filtrados, vulnerabilidades conocidas. Ninguna responde a la pregunta más sencilla que te haces antes de abrir la carpeta de un desconocido: **¿qué se va a ejecutar?**
+
+Ese hueco importa. Una tarea de VS Code con `runOn: folderOpen` se ejecuta en cuanto abres la carpeta, antes de que hayas leído una sola línea. Un script `preinstall` de npm se ejecuta antes de que se instale cualquier dependencia. Un servidor MCP en `.mcp.json` se inicia cuando tu agente de IA abre el proyecto. Todas estas cosas son visibles en archivos de configuración en texto plano, si sabes dónde mirar. whatfires mira en todos esos sitios y te lo cuenta en lenguaje claro, con el archivo, la línea y el comando exacto.
+
+No es un antivirus ni un escáner de vulnerabilidades. Es la primera mirada que das a un repositorio antes de decidir si confiar en él.
+
 ## Instalación
 
 ```bash
@@ -82,7 +90,7 @@ whatfires ./that-repo --min medium
 ## Desarrollo
 
 ```bash
-python3 -m pytest        # run the tests (or: python3 -m unittest discover)
+python3 -m pytest
 ```
 
 Las contribuciones son bienvenidas; consulta [CONTRIBUTING.md](../CONTRIBUTING.md) y las [tareas ideales para empezar](../docs/GOOD-FIRST-ISSUES.md).
