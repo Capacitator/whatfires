@@ -47,10 +47,14 @@ AI_TEXT_LOWER = {name.lower() for name in AI_TEXT_FILES}
 INVISIBLE = re.compile("[\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]|(?<=[\x20-\x7e])[\u200b-\u200d\u2060\u2062\u2063](?=[\x20-\x7e])")
 
 
+IGNORE_FILE = ".whatfires-ignore"
+
+
 class Scanner:
-    def __init__(self, root: str, max_files: int = 20000):
+    def __init__(self, root: str, max_files: int = 20000, use_ignore_file: bool = False):
         self.root = Path(root).resolve()
         self.max_files = max_files
+        self.use_ignore_file = use_ignore_file
         self.report = Report(root=str(self.root))
         self._text_cache: dict = {}
         self._links: dict = {}  # rel path of a symlink -> the regular file inside the root it points to
@@ -252,8 +256,34 @@ class Scanner:
                          f"{type(exc).__name__}; read it by hand")
 
         self.git_internals(names)
+        self.ignore_known()
         self.report.findings.sort(key=lambda f: (-SEV_RANK[f.severity], f.path, f.line))
         return self.report
+
+    def ignore_known(self):
+        """Leave out findings listed in the ignore file. Off by default: a hostile repo can ship one too."""
+        if not os.path.lexists(self.root / IGNORE_FILE):
+            return
+        if not self.use_ignore_file:
+            self.report.notes.append(f"{IGNORE_FILE} was not used; add --use-ignore-file if this is your own repo")
+            return
+        text = self.read(IGNORE_FILE, report_large=False)
+        if text is None:
+            self.report.notes.append(f"{IGNORE_FILE} could not be read, so nothing was ignored")
+            return
+        lines = (safe(line.strip()) for line in text.removeprefix("\ufeff").splitlines())
+        entries = dict.fromkeys(line for line in lines if line and not line.startswith("#"))
+        kept, used = [], set()
+        for f in self.report.findings:
+            key = f"{f.rule}:{f.path}"
+            if key in entries:
+                used.add(key)
+            else:
+                kept.append(f)
+        self.report.ignored = len(self.report.findings) - len(kept)
+        self.report.findings = kept
+        self.report.notes.append(f"{self.report.ignored} finding(s) ignored by {IGNORE_FILE}")
+        self.report.notes.extend(f"{IGNORE_FILE}: nothing matches {e}" for e in entries if e not in used)
 
     def dispatch(self, rel):
         if True:

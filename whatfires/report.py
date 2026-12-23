@@ -28,7 +28,9 @@ def render_markdown(report: Report, min_severity: str = "info") -> str:
     out = ["## whatfires", "", block(report.root), "",
            f"{report.files_seen} files looked at, nothing was executed.", "",
            f"**All findings:** {_verdict(report)}"]
-    if not report.findings:
+    if not report.findings and report.ignored:
+        out.extend(["", "Every finding is listed in .whatfires-ignore."])
+    elif not report.findings:
         out.extend(["", "No known triggers found. This does not guarantee the folder is safe."])
     elif not shown:
         out.extend(["", f"No findings at or above {min_severity} severity."])
@@ -52,7 +54,9 @@ def render_text(report: Report, color: bool = False, min_severity: str = "info")
 
     shown = [f for f in report.findings if SEV_RANK[f.severity] >= SEV_RANK[min_severity]]
     out = [c("bold", f"whatfires: {report.root}"), c("dim", f"{report.files_seen} files looked at, nothing was executed"), ""]
-    if not shown:
+    if not report.findings and report.ignored:
+        out.append("Every finding is listed in .whatfires-ignore.")
+    elif not shown:
         out.append(c("green", "Nothing in this folder runs by itself on open, install or build that this tool knows about."))
         out.append(c("dim", "That is not a guarantee: it only checks the places listed in docs/WHAT-IT-CHECKS.md."))
     for when in WHEN_ORDER:

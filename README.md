@@ -106,6 +106,18 @@ code repo                                       # only then open it in an editor
 
 As a pre-flight in CI for your own repo: `whatfires . --fail-on high` (about a quarter of the sample above has at least one medium, so start with high).
 
+To silence findings you already know about, list them in a `.whatfires-ignore` file at the top of the repo, one `rule:path` per line,
+and add `--use-ignore-file`:
+
+```text
+# our own setup script, reviewed
+npm-lifecycle:package.json
+```
+
+`--json` shows the rule and path of each finding. An entry covers every finding of that rule in that file, also new ones, so keep the list short.
+The report always says how many findings were ignored, and which entries match nothing. Without the flag the file is not used,
+because a repo you don't trust could ship one to hide things.
+
 ## Develop
 
 ```bash

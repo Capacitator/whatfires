@@ -21,13 +21,15 @@ def main(argv=None) -> int:
     output.add_argument("--json", dest="format", action="store_const", const="json", help="alias for --format json")
     ap.add_argument("--min", choices=SEVERITIES, default="info", dest="min_sev", help="hide findings below this level")
     ap.add_argument("--fail-on", choices=SEVERITIES, help="exit 1 if any finding is at or above this level")
+    ap.add_argument("--use-ignore-file", action="store_true",
+                    help="leave out findings listed in .whatfires-ignore; only for repos you trust")
     ap.add_argument("--no-color", action="store_true")
     ap.add_argument("--color", action="store_true", help="force colour even when piped")
     ap.add_argument("--max-files", type=int, default=20000)
     ap.add_argument("--version", action="version", version=f"whatfires {__version__}")
     a = ap.parse_args(argv)
     try:
-        report = Scanner(a.path, a.max_files).run()
+        report = Scanner(a.path, a.max_files, a.use_ignore_file).run()
     except NotADirectoryError:
         print(f"whatfires: not a folder: {a.path}", file=sys.stderr)
         return 2
