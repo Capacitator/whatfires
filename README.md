@@ -115,5 +115,3 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). New detectors are the best contribution,
 [docs/GOOD-FIRST-ISSUES.md](docs/GOOD-FIRST-ISSUES.md) are a good place to start.
 
 MIT licensed.
-Translations: [Español](docs/README.es.md)
-
