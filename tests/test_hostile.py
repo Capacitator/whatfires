@@ -377,6 +377,11 @@ class Hostile(unittest.TestCase):
                 self.assertEqual(rules(scan({"a.js": "a\n" * 9 + line % gap}), "high"), set())
         blobs = {"image": bytes(range(256)) * 9, "source map": b'{"version":3,"sources":["a.js"]}' * 60, "svg": b"<svg xmlns='http://x'>" * 90,
                  "code": b"const c = require('child_process'); c.exec('x');" * 40}
+        code = base64.b64encode(blobs["code"]).decode()
+        for text in ("x = 'A%s'" % code, "x = '%s'" % code[::-1], "x = '%s'" % blobs["code"].hex(), "x = ['%s', '%s']" % ("A" * 2000, code),
+                     "exec(zlib.decompress(b64decode('%s')))" % base64.b64encode(blobs["image"]).decode()):
+            with self.subTest(text[:40]):
+                self.assertEqual([f.severity for f in scan({"a.py": "a\n" * 9 + text}).findings], ["medium"])
         for name, data in blobs.items():
             with self.subTest(name):
                 r = scan({"a.js": "a\n" * 9 + "x = '%s'" % base64.b64encode(data).decode()})

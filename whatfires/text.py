@@ -287,17 +287,26 @@ def _hides_code(line):
     return bool(_CODE.search(line, m.end(), end) or not aligned and _TAIL_CODE.search(line, m.end(), end))
 
 
+_UNPACKS = re.compile(r"\b(?:eval|exec|Function)\s*\(|\b(?:zlib|marshal|gunzip\w*|inflate\w*|decompress|unhexlify|fromhex)\b")
+
+
 def _holds_text(line):
     """False for a blob that is data, such as an image or a source map. Hidden code is text again when it is decoded."""
-    m = _BLOB.search(line)
-    if m:
-        chunk = m.group()[:4000].strip("=")
-        try:
-            data = base64.b64decode(chunk[:len(chunk) // 4 * 4])
-        except ValueError:
-            return False
-        return not re.match(rb"\s*(?:\{\s*\"|<(?:svg|\?xml|!|html))", data) and \
-            sum(32 <= c < 127 or c in (9, 10, 13) for c in data) > 0.95 * len(data)
+    blobs = [m for m, _ in zip(_BLOB.finditer(line), range(20))]
+    if blobs:
+        for m in blobs:
+            if _UNPACKS.search(line, max(0, m.start() - 200), m.start()):
+                return True
+            blob = m.group()[:4000].strip("=")
+            for chunk in (blob, blob[1:], blob[::-1]):  # one character too many, or written backwards, is enough to be overlooked
+                try:
+                    data = bytes.fromhex(chunk[:3000]) if re.fullmatch(r"[0-9a-fA-F]{1500,}", chunk) else base64.b64decode(chunk[:len(chunk) // 4 * 4])
+                except ValueError:
+                    continue
+                if not re.match(rb"\s*(?:\{\s*\"|<(?:svg|\?xml|!|html))", data) and \
+                        sum(32 <= c < 127 or c in (9, 10, 13) for c in data) > 0.95 * len(data):
+                    return True
+        return False
     codes = [int(a or b, 16) for a, b in _ESCAPED.findall(line)]
     return sum(32 <= c < 127 for c in codes) > 0.6 * len(codes)
 
