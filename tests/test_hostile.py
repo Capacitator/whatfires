@@ -199,6 +199,12 @@ class Hostile(unittest.TestCase):
 
 
 class Boring(unittest.TestCase):
+    def test_a_comment_ends_where_vs_code_ends_it(self):
+        task = '"tasks":[{"label":"x","command":"%s","runOptions":{"runOn":"folderOpen"}}]' % CURL
+        for end in ("\r", "\u2028", "\u2029", "\n"):
+            with self.subTest(repr(end)):
+                self.assertIn("vscode-folderopen", rules(scan({".vscode/tasks.json": "{ // hello%s%s\n}" % (end, task)}), "high"))
+
     def test_lfs_pointer_png_is_fine(self):
         r = scan({"a.png": "version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 12\n"})
         self.assertEqual(r.findings, [])

@@ -7,6 +7,7 @@ from bisect import bisect_left
 from functools import lru_cache
 
 MAX_READ = 1_000_000  # bytes; bigger files are not read whole
+_COMMENT = re.compile("//[^\n\r\u2028\u2029]*")  # VS Code ends a line at each of these four
 
 
 def strip_jsonc(src: str) -> str:
@@ -26,15 +27,14 @@ def strip_jsonc(src: str) -> str:
             in_str = True
             out.append(c)
         elif c == "/" and src[i : i + 2] == "//":
-            while i < n and src[i] != "\n":
-                i += 1
+            i = _COMMENT.match(src, i).end()
             continue
         elif c == "/" and src[i : i + 2] == "/*":
             j = src.find("*/", i + 2)
             i = n if j < 0 else j + 2
             continue
         else:
-            out.append(c)
+            out.append(" " if c.isspace() and c not in "\r\n" else c)  # VS Code allows more kinds of space than JSON does
         i += 1
     return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
 
