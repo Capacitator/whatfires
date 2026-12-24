@@ -50,3 +50,55 @@ vscode-ext: microsoft/vscode-extension-samples microsoft/vscode-eslint prettier/
   gitkraken/vscode-gitlens VSCodeVim/Vim redhat-developer/vscode-yaml golang/vscode-go rust-lang/rust-analyzer
   vscode-icons/vscode-icons PKief/vscode-material-icon-theme streetsidesoftware/vscode-spell-checker ritwickdey/vscode-live-server
   dracula/visual-studio-code catppuccin/vscode continuedev/continue cline/cline
+devops: docker/awesome-compose docker/compose helm/helm hashicorp/terraform prometheus/prometheus grafana/grafana argoproj/argo-cd
+  k3s-io/k3s kubernetes-sigs/kind kubernetes/minikube derailed/k9s aquasecurity/trivy pulumi/pulumi portainer/portainer
+  coollabsio/coolify NginxProxyManager/nginx-proxy-manager pi-hole/pi-hole actions/checkout actions/toolkit nektos/act
+  pre-commit/pre-commit devcontainers/images devcontainers/features
+data-ml: numpy/numpy pandas-dev/pandas scikit-learn/scikit-learn matplotlib/matplotlib pola-rs/polars huggingface/transformers
+  huggingface/diffusers pytorch/vision keras-team/keras karpathy/nanoGPT karpathy/minGPT openai/whisper openai/CLIP
+  AUTOMATIC1111/stable-diffusion-webui comfyanonymous/ComfyUI ultralytics/ultralytics streamlit/streamlit gradio-app/gradio
+  mlflow/mlflow apache/superset ray-project/ray explosion/spaCy jupyter/notebook jupyterlab/jupyterlab metabase/metabase
+  duckdb/duckdb lightgbm-org/LightGBM dmlc/xgboost
+dotfiles-awesome: mathiasbynens/dotfiles holman/dotfiles paulirish/dotfiles thoughtbot/dotfiles ohmyzsh/ohmyzsh LazyVim/LazyVim
+  NvChad/NvChad sindresorhus/awesome vinta/awesome-python avelino/awesome-go awesome-selfhosted/awesome-selfhosted
+  enaqx/awesome-react sindresorhus/awesome-nodejs github/gitignore EbookFoundation/free-programming-books public-apis/public-apis
+  danielmiessler/SecLists
+ai-agents: anthropics/claude-code anthropics/anthropic-cookbook anthropics/courses anthropics/skills modelcontextprotocol/servers
+  modelcontextprotocol/typescript-sdk modelcontextprotocol/python-sdk openai/codex openai/openai-python openai/openai-cookbook
+  google-gemini/gemini-cli langchain-ai/langchain langchain-ai/langgraph langgenius/dify Significant-Gravitas/AutoGPT
+  microsoft/autogen crewAIInc/crewAI run-llama/llama_index browser-use/browser-use All-Hands-AI/OpenHands Aider-AI/aider
+  block/goose sst/opencode vercel/ai lobehub/lobe-chat open-webui/open-webui FlowiseAI/Flowise hesreallyhim/awesome-claude-code
+  PatrickJS/awesome-cursorrules punkpeye/awesome-mcp-servers disler/claude-code-hooks-mastery wshobson/agents
+  davila7/claude-code-templates ruvnet/claude-flow SuperClaude-Org/SuperClaude_Framework github/spec-kit bmad-code-org/BMAD-METHOD
+  eyaltoledano/claude-task-master upstash/context7 microsoft/playwright-mcp github/github-mcp-server oraios/serena
+  mastra-ai/mastra obra/superpowers yamadashy/repomix coleam00/Archon agentsmd/agents.md getzep/graphiti
+tutorials: freeCodeCamp/freeCodeCamp microsoft/Web-Dev-For-Beginners microsoft/ML-For-Beginners
+  microsoft/generative-ai-for-beginners jwasham/coding-interview-university kamranahmedse/developer-roadmap TheAlgorithms/Python
+  TheAlgorithms/JavaScript trekhleb/javascript-algorithms getify/You-Dont-Know-JS airbnb/javascript goldbergyoni/nodebestpractices
+  donnemartin/system-design-primer practical-tutorials/project-based-learning bradtraversy/50projects50days
+  john-smilga/node-express-course wesbos/JavaScript30 leonardomso/33-js-concepts ryanmcdermott/clean-code-javascript
+  30-seconds/30-seconds-of-code Asabeneh/30-Days-Of-Python Asabeneh/30-Days-Of-React rust-lang/book bradtraversy/proshop_mern
+  adrianhajdin/project_3D_developer_portfolio gothinkster/realworld gothinkster/node-express-realworld-example-app vercel/commerce
+  ixartz/Next-js-Boilerplate alan2207/bulletproof-react
+hobby-popular: jarun/nnn dylanaraps/neofetch nvbn/thefuck abhisheknaiidu/awesome-github-profile-readme
+  anuraghazra/github-readme-stats DenverCoder1/github-readme-streak-stats bchiang7/v4 soumyajit4419/Portfolio
+  saadpasta/developerFolio gabrielecirulli/2048 kautukkundan/Awesome-Profile-README-templates ToolJet/ToolJet laurent22/joplin
+  sharkdp/hyperfine hakimel/reveal.js jgraph/drawio codecrafters-io/build-your-own-x florinpop17/app-ideas
+  wsvincent/awesome-django OpenZeppelin/openzeppelin-contracts Uniswap/interface scaffold-eth/scaffold-eth-2
+  smartcontractkit/hardhat-starter-kit foundry-rs/foundry x1xhlol/system-prompts-and-models-of-ai-tools
+
+# 90 others, looked at after that
+  11ty/eleventy AvaloniaUI/Avalonia ClickHouse/ClickHouse JetBrains/kotlin LadybirdBrowser/ladybird OctoPrint/OctoPrint
+  PrefectHQ/prefect Seldaek/monolog ahmetb/kubectx animate-css/animate.css anthropics/anthropic-sdk-python apache/airflow
+  apache/spark appsmithorg/appsmith barryvdh/laravel-debugbar bitwarden/clients bitwarden/server bokeh/bokeh casey/just
+  cilium/cilium containers/podman dagster-io/dagster dandavison/delta dotnet/aspnetcore dotnet/maui dotnet/runtime drone/drone
+  drupal/drupal elastic/elasticsearch electron/forge extrawurst/gitui fabric/fabric facebook/lexical faker-ruby/faker
+  files-community/Files gitlabhq/gitlabhq grafana/loki grpc/grpc hashicorp/consul hashicorp/packer hashicorp/vault
+  home-assistant/frontend hyperium/hyper ipython/ipython istio/istio launchbadge/sqlx logseq/logseq matomo-org/matomo
+  meilisearch/meilisearch memcached/memcached microsoft/TypeScript microsoft/monaco-editor microsoft/terminal mitmproxy/pdoc
+  mkdocs/mkdocs nextcloud/server nunit/nunit obsidianmd/obsidian-sample-plugin opencv/opencv oven-sh/bun phpmyadmin/phpmyadmin
+  plotly/dash plotly/plotly.py postgres/postgres qdrant/qdrant quilljs/quill remix-run/react-router rust-lang/mdBook
+  seanmonstar/reqwest serilog/serilog servo/servo signalapp/Signal-Android signalapp/Signal-Desktop sindresorhus/execa
+  sirupsen/logrus siyuan-note/siyuan slidevjs/slidev sphinx-doc/sphinx spotify/luigi squidfunk/mkdocs-material standard/standard
+  tailwindlabs/headlessui three-types/three-ts-types ueberdosis/tiptap usememos/memos valkey-io/valkey winstonjs/winston
+  withastro/starlight xunit/xunit zed-industries/zed
