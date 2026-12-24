@@ -5,6 +5,7 @@ Files are only read as text, size-capped, and never through a symlink that leave
 """
 from __future__ import annotations
 
+import html
 import os
 import re
 import stat
@@ -499,6 +500,8 @@ class Scanner:
                 self.cargo(rel)
             elif base == "composer.json":
                 self.composer(rel)
+            elif base.endswith(("proj", ".props", ".targets")):
+                self.msbuild(rel)
             elif base in ("makefile", "gnumakefile"):
                 self.generic_script(rel, "build", "makefile", "Makefile")
             elif base in ("conftest.py",):
@@ -1007,6 +1010,26 @@ class Scanner:
                 elif isinstance(cmd, str) and not re.fullmatch(r"[\w\\]+(?:::\w+)?", cmd) and (cmd[:1] != "@" or cmd.startswith("@php ")):
                     out.append(cmd.removeprefix("@"))
         return list(dict.fromkeys(out))
+
+    def msbuild(self, rel):
+        """Commands that Visual Studio and `dotnet build` run. Many projects have some, so only risky ones are shown."""
+        text = self.read(rel) or ""
+        ends, done = {}, 0  # per tag, so that a million open tags do not mean a million searches to the end of the file
+        for m in re.finditer(r"<((?:Pre|Post)BuildEvent|PreLinkEvent)\b[^>]{0,500}>|<Exec\b[^>]{0,500}?\bCommand\s*=\s*([\"'])", text):
+            end = "</" + m.group(1) if m.group(1) else m.group(2)
+            if 0 <= ends.get(end, 0) < m.end():
+                ends[end] = text.find(end, m.end())
+            if ends[end] < 0 or m.start() < done or self._count.get(("medium", "msbuild-command", rel), 0) > MAX_SAME:
+                continue
+            done = ends[end]
+            cmd = html.unescape(re.sub(r"</?Command\s*>", "", text[m.end():ends[end]])).strip()
+            reasons = [sv for sv, _ in self.reasons_for(cmd, rel)[0]]
+            if "high" in reasons or "medium" in reasons and len(cmd) > 2000:
+                self.entry("medium", "build", "msbuild-command", "a command of this project file runs when you build it", rel, cmd, "",
+                           line=line_at(text, m.start()))
+            elif len(cmd) > 2000:
+                self.add("medium", "build", "msbuild-command", "a very long command of this project file runs when you build it", rel,
+                         line_at(text, m.start()), "", cmd)
 
     def gitmodules(self, rel):
         for n, _, key, val, shown in git_settings(self.read(rel) or ""):

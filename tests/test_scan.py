@@ -374,6 +374,19 @@ class OtherBuildToolTests(unittest.TestCase):
         for text in ("[]", '{"scripts": []}', '{"scripts": {"post-install-cmd": [[], null, "@"]}}'):
             self.assertEqual(len(scan({"composer.json": text}).findings), text == "[]", text)
 
+    def test_commands_in_dotnet_projects(self):
+        evil = "cmd /c powershell -w hidden -enc SQBFAFgAIAAoAE4A"
+        for name, text in (("a.csproj", "<PropertyGroup>\n<PreBuildEvent>%s</PreBuildEvent></PropertyGroup>" % evil),
+                           ("a.vcxproj", "<PreBuildEvent>\n<Command>%s</Command></PreBuildEvent>" % evil),
+                           ("Directory.Build.targets", "<Target Name='x' BeforeTargets='Build'>\n<Exec ConsoleToMSBuild='true' Command='%s' /></Target>" % evil),
+                           ("b.vbproj", "<PostBuildEvent>\n</PostBuildEvent><Exec Command=\"%s\"/>" % evil.replace("cmd", "&#99;md"))):
+            with self.subTest(name):
+                r = scan({name: text})
+                self.assertEqual([(f.rule, f.severity, f.when) for f in r.findings], [("msbuild-command", "high", "build")])
+        r = scan({"a.csproj": "<PreBuildEvent>%s</PreBuildEvent>" % ("set a=b&amp;" * 300)})
+        self.assertEqual([f.severity for f in r.findings], ["medium"])
+        self.assertEqual(scan({"a.csproj": "<PostBuildEvent>copy $(TargetPath) ..\\bin</PostBuildEvent><Exec Command='npm ci'/>"}).findings, [])
+
 
 class AiToolTests(unittest.TestCase):
     def test_binding_gyp_runs_on_install_without_any_script(self):
