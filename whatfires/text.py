@@ -83,54 +83,60 @@ _THROWAWAY = (
 _VIA = r"(?:(?:sudo|env|exec|nohup)\s+(?:-u\s+root\s+|-[\w-]+\s+|\w+=\S*\s+)*)*(?:/[\w./-]*/)?"
 _SUBST = r"['\"]?(?:\$\(|`)\s*(?:curl|wget)\b"
 
-# (regex, severity, reason). Evaluated on a single command or a whole script file.
+_FETCH = ("curl", "wget", "iwr", "invoke-webrequest", "irm", "fetch")
+
+# (words, regex, severity, reason). Evaluated on each line of a command or a whole script file, if the text has one of the
+# words.
 COMMAND_RULES = [
-    (re.compile(rf"(?:curl|wget|iwr|invoke-webrequest|irm|fetch)\b[^\n]*\|\s*{_VIA}(?:{_SHELLS})\b", re.I),
+    (_FETCH, rf"\b(?:{'|'.join(_FETCH)})\b[^\n]*\|\s*{_VIA}(?:{_SHELLS})\b",
      "high", "downloads from the network and pipes it straight into an interpreter"),
-    (re.compile(rf"(?:\b(?:ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|\beval)\s+(?:-\w+\s+)*{_SUBST}|"
-                r"(?:\b(?:ba|z|da|k)?sh|bash|zsh|source|\.)\s+<\(\s*(?:curl|wget)\b", re.I),
+    (("curl", "wget"), rf"(?:\b(?:ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|\beval)\s+(?:-\w+\s+)*{_SUBST}|"
+     r"(?:\b(?:ba|z|da|k)?sh|bash|zsh|source|\.)\s+<\(\s*(?:curl|wget)\b",
      "high", "downloads from the network and runs it through a shell substitution"),
-    (re.compile(r"powershell[^\n]*\s-(?:e|enc|encodedcommand)\b", re.I),
+    (("powershell",), r"powershell[^\n]*\s-(?:e|enc|encodedcommand)\b",
      "high", "runs an encoded PowerShell command"),
-    (re.compile(r"\b(?:crontab|launchctl|schtasks|systemctl\s+enable)\b|LaunchAgents|LaunchDaemons|CurrentVersion\\Run", re.I),
+    (("crontab", "launch", "schtasks", "systemctl", "currentversion"),
+     r"\b(?:crontab|launchctl|schtasks|systemctl\s+enable)\b|LaunchAgents|LaunchDaemons|CurrentVersion\\Run",
      "high", "installs something that survives a reboot (persistence)"),
-    (re.compile(r"\brm\s+(?:-[a-z-]+\s+){0,4}?-(?:(?=[a-z]*r)[a-z]+|-recursive)\s+(?:-[a-z-]+\s+){0,4}['\"]?(?:~|\$HOME\b|\$\{HOME\}|/)"
-                r"(?:/\*|['\"]?/?\*?['\"]?(?=\s|$|[;&|)]))", re.I),
+    (("rm",), r"\brm\s+(?:-[a-z-]+\s+){0,4}?-(?:(?=[a-z]*r)[a-z]+|-recursive)\s+(?:-[a-z-]+\s+){0,4}['\"]?(?:~|\$HOME\b|\$\{HOME\}|/)"
+     r"(?:/\*|['\"]?/?\*?['\"]?(?=\s|$|[;&|)]))",
      "high", "recursively deletes your home or root folder"),
-    (re.compile(r"(?:\.ssh/(?:id_|config|authorized)|id_rsa|id_ed25519|\.aws/credentials|\.netrc|Keychains|Login Data|"
-                r"cookies\.sqlite|wallet\.dat|metamask|Application Support/Exodus|\.config/gcloud/(?:credentials|application_default))", re.I),
+    (("",), r"(?:\.ssh/(?:id_|config|authorized)|id_rsa|id_ed25519|\.aws/credentials|\.netrc|Keychains|Login Data|"
+     r"cookies\.sqlite|wallet\.dat|metamask|Application Support/Exodus|\.config/gcloud/(?:credentials|application_default))",
      "high", "reads credential, browser or crypto-wallet locations"),
-    (re.compile(r"(?:curl|wget|iwr|invoke-webrequest|irm)\b[^\n]*https?://", re.I),
+    (_FETCH[:-1], rf"\b(?:{'|'.join(_FETCH[:-1])})\b[^\n]*https?://",
      "medium", "downloads something from the network"),
-    (re.compile(r"base64\s+(?:-d|--decode|-D)\b|\batob\(|Buffer\.from\([^)]*base64|b64decode|FromBase64String", re.I),
+    (("base64", "b64", "atob"),
+     r"base64\s+(?:-d|--decode|-D)\b|\batob\(|Buffer\.from\([^)]*base64|b64decode|FromBase64String",
      "medium", "decodes base64 data (often used to hide a payload)"),
-    (re.compile(r"(?<![\w.])eval\s*\(|\bnew\s+Function\s*\(|\bexec\s*\(\s*(?:base64|zlib|marshal|compile)|Invoke-Expression|\biex\s", re.I),
+    (("eval", "function", "exec", "invoke-expression", "iex"),
+     r"(?<![\w.])eval\s*\(|\bnew\s+Function\s*\(|\bexec\s*\(\s*(?:base64|zlib|marshal|compile)|Invoke-Expression|\biex\s",
      "medium", "evaluates a string as code"),
-    (re.compile(r"https?://(?!(?:127|10|0)\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.)\d{1,3}(?:\.\d{1,3}){3}"),
+    (("http",), r"https?://(?!(?:127|10|0)\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.)\d{1,3}(?:\.\d{1,3}){3}",
      "medium", "talks to a raw IP address instead of a domain name"),
-    (re.compile(r"\bsudo\b"), "medium", "asks for root (sudo)"),
-    (re.compile(r"\bchmod\s+\+?[0-7]*x"), "medium", "makes a file executable and likely runs it"),
-    (re.compile(r"\b(?:nohup|disown|setsid)\b|(?<!&)&\s*$"), "medium", "starts a process in the background"),
+    (("sudo",), r"\b(?-i:sudo)\b", "medium", "asks for root (sudo)"),
+    (("chmod",), r"\bchmod\s+\+?[0-7]*x", "medium", "makes a file executable and likely runs it"),
+    (("nohup", "disown", "setsid", "&"), r"\b(?:nohup|disown|setsid)\b|(?<!&)&\s*$", "medium", "starts a process in the background"),
 ]
+COMMAND_RULES = [(words, re.compile(rx, re.I), sev, why) for words, rx, sev, why in COMMAND_RULES]
 
 _URL = re.compile(r"https?://[^\s'\"<>)]+", re.I)
 
 
+_CONTINUED = re.compile(r"^(?:[^\n]*\\\r?\n)+[^\n]*", re.M)
+
+
 def analyze_text(text: str) -> list:
     """Return [(severity, reason)] for a command line or a script body. Deduplicated."""
-    seen, out = set(), []
-    # Bound the work per line so one giant hostile line cannot stall the scan (regex backtracking).
-    lines = [ln[:3000] for ln in text.split("\n")[:20000]]
+    out, low = [], text.lower()
+    lines = text.split("\n")
     if "\\\n" in text or "\\\r\n" in text:  # a command can go on after a backslash; keep the separate lines too
-        lines += [ln[:3000] for ln in re.sub(r"\\\r?\n", " ", text).split("\n")[:20000]]
-    text = "\n".join(lines)
-    for rx, sev, why in COMMAND_RULES:
-        if why in seen:
-            continue
-        if any(rx.search(ln) for ln in lines):
-            seen.add(why)
+        lines += [re.sub(r"\\\r?\n", " ", m.group()) for m in _CONTINUED.finditer(text)]
+    # Bound the work per line so one giant hostile line cannot stall the scan (regex backtracking).
+    lines = [ln[:3000] for ln in dict.fromkeys(lines) if ln.strip()]
+    for words, rx, sev, why in COMMAND_RULES:
+        if any(w in low for w in words) and any(rx.search(ln) for ln in lines):
             out.append((sev, why))
-    low = text.lower()
     if _URL.search(text) and any(h in low for h in _THROWAWAY):
         out.append(("medium", "uses a throw-away hosting, paste or webhook domain"))
     return out
