@@ -71,6 +71,43 @@ def host(url: str) -> str:
     return m.group(1).lower() if m else ""
 
 
+_GIT_SECTION = re.compile(r'[^\S\n]*\[((?:[^\]"\n]|"(?:\\.|[^"\\\n])*")*)\]')
+_GIT_KEY = re.compile(r"[^\S\n]*([\w.-]+)[ \t\r]*=")
+_GIT_VALUE = re.compile(r'\\\r?\n|\\.|["#;\n]|[^\\"#;\n]+')
+
+
+def git_settings(text: str):
+    """Yield (line number, section, key, value, text) of each setting, read the way git does it: quotes, escapes,
+    comments, `[core] key = x` on one line, and a value that goes on after a backslash."""
+    text = text.removeprefix("\ufeff")
+    n, section, start, pos = 1, "", 0, 0
+    while pos < len(text):
+        m = _GIT_SECTION.match(text, pos)
+        if m:
+            section, pos = m.group(1).strip().lower(), m.end()
+            continue
+        m = _GIT_KEY.match(text, pos)
+        if m:
+            out, quoted = [], False
+            pos = m.end()
+            for tok in _GIT_VALUE.finditer(text, pos):
+                t = tok.group()
+                if t == "\n" or t in "#;" and not quoted:
+                    break
+                pos = tok.end()
+                if t == '"':
+                    quoted = not quoted
+                elif t[0] != "\\":
+                    out.append(t)
+                elif "\n" not in t:
+                    out.append({"n": "\n", "t": "\t"}.get(t[1], t[1]))
+            yield n, section, m.group(1).lower(), "".join(out).strip(" \t\r"), text[start:pos].strip()
+        end = text.find("\n", pos)
+        pos = end + 1 if end >= 0 else len(text)
+        n += text.count("\n", start, pos)
+        start = pos
+
+
 class Scanner:
     def __init__(self, root: str, max_files: int = 20000, use_ignore_file: bool = False):
         self.root = Path(root).resolve()
@@ -774,13 +811,11 @@ class Scanner:
             self.add("info", when, rule, title, rel, 0, "runs on git commit once Husky is installed (npm install)")
 
     def gitmodules(self, rel):
-        text = self.read(rel) or ""
-        for n, line in enumerate(text.splitlines(), 1):
-            if re.match(r"\s*update\s*=\s*!", line):
-                self.add("high", "install", "gitmodules-exec", "submodule update runs a command", rel, n, "", line.strip())
-            m = re.match(r"\s*url\s*=\s*(\S+)", line)
-            if m and re.search(r"^(?:ext::|file:|/)", m.group(1)):
-                self.add("high", "install", "gitmodules-url", "submodule URL uses a risky transport or local path", rel, n, "", line.strip())
+        for n, _, key, val, shown in git_settings(self.read(rel) or ""):
+            if key == "update" and val.startswith("!"):
+                self.add("high", "install", "gitmodules-exec", "submodule update runs a command", rel, n, "", shown)
+            if key == "url" and val.startswith(("ext::", "file:", "/")):
+                self.add("high", "install", "gitmodules-url", "submodule URL uses a risky transport or local path", rel, n, "", shown)
 
     def cargo(self, rel):
         text = self.read(rel) or ""
@@ -846,22 +881,13 @@ class Scanner:
                 break
 
     _GIT_EXEC_KEYS = ("fsmonitor", "hookspath", "sshcommand", "pager", "editor", "askpass", "program", "textconv",
-                      "clean", "smudge", "process", "external", "driver", "gitproxy", "alternaterefscommand")
-    _GIT_SECTION = re.compile(r'\s*\[((?:[^\]"]|"(?:\\.|[^"\\])*")*)\]')
+                      "clean", "smudge", "process", "external", "driver", "gitproxy", "alternaterefscommand",
+                      "uploadpack", "receivepack", "defaultkeycommand")
 
     def git_config(self, text, label, gitdir, depth=0, why="if this folder came from a zip/tarball, git itself will run it"):
         """Report keys in a git config file that make git start a program."""
         benign_hooks_path = (".husky", ".husky/_", ".githooks", ".git-hooks", "hooks", ".hooks")
-        section = ""
-        for n, line in enumerate(text.splitlines(), 1):
-            sm = self._GIT_SECTION.match(line)
-            if sm:  # git also accepts `[core] fsmonitor = x` on one line
-                section, line = sm.group(1).strip().lower(), line[sm.end():]
-            m = re.match(r"\s*([\w.-]+)\s*=\s*(.*)$", line)
-            if not m:
-                continue
-            key, val = m.group(1).lower(), m.group(2).strip().strip('"')
-            shown = (f"[{section}] " if sm else "") + line.strip()
+        for n, section, key, val, shown in git_settings(text):
             if key == "path" and section.startswith("include"):
                 self.add("high", "shell", "git-config-include", f"{label} pulls in another config file", label, n,
                          "a normal clone never has this; the other file can set anything, also programs to run", shown)
@@ -869,7 +895,7 @@ class Scanner:
                     inc = (gitdir / val).resolve()
                     inc.relative_to(self.root)
                     if depth < 3 and stat.S_ISREG(os.lstat(inc).st_mode) and inc.stat().st_size < MAX_READ:
-                        self.git_config(inc.read_text("utf-8", "replace"), self.rel(inc), inc.parent, depth + 1, why)
+                        self.git_config(inc.read_bytes().decode("utf-8", "replace"), self.rel(inc), inc.parent, depth + 1, why)
                 except (ValueError, OSError, RuntimeError):
                     pass
                 continue
@@ -877,9 +903,14 @@ class Scanner:
                 continue
             if key in ("clean", "smudge", "process") and val.startswith(("git-lfs", "git lfs")):
                 continue
-            if key == "editor" and not val.startswith(("./", "../")):
+            # an editor of your own is normal; a script in the folder, or a whole shell command, is not
+            if key == "editor" and not re.match(r"[\w.-]+/|(?:\S*/)?(?:ba|z|da|k)?sh\s", val) and not analyze_text(val):
                 continue
-            if key in self._GIT_EXEC_KEYS or val.startswith("!"):
+            if key == "fsmonitor" and val.lower() in ("", "true", "false", "yes", "no", "on", "off", "1", "0"):
+                continue  # on or off for the monitor inside git, not a program
+            # git runs `git credential-<helper>`, or the helper itself when it is a path or starts with "!"
+            helper = key == "helper" and section.startswith("credential") and re.search(r"^/|^[a-z]:|[;&|`$\n]", val, re.I)
+            if helper or key in self._GIT_EXEC_KEYS or val.startswith("!"):
                 self.add("high", "shell", "git-config-exec", f"{label} can run a program on ordinary git commands",
                          label, n, why, shown)
 
@@ -896,7 +927,7 @@ class Scanner:
             return
         cfg = git / "config"
         try:
-            text = cfg.read_text("utf-8", "replace") if cfg.is_file() and not cfg.is_symlink() and cfg.stat().st_size < MAX_READ else ""
+            text = cfg.read_bytes().decode("utf-8", "replace") if cfg.is_file() and not cfg.is_symlink() and cfg.stat().st_size < MAX_READ else ""
         except OSError:
             text = ""
         self.git_config(text, ".git/config", git)
