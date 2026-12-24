@@ -62,6 +62,7 @@ INVISIBLE = re.compile("[\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]|(?<=[\
 
 
 IGNORE_FILE = ".whatfires-ignore"
+MAX_FOLLOW = 50  # scripts and files that one command starts; if there are more, the report says so
 
 
 def host(url: str) -> str:
@@ -115,6 +116,7 @@ class Scanner:
         self.use_ignore_file = use_ignore_file
         self.report = Report(root=safe(self.root))
         self._text_cache: dict = {}
+        self._script_reasons: dict = {}  # these two save work when thousands of commands start the same scripts
         self._npm_scripts: dict = {}
         self._links: dict = {}  # rel path of a symlink -> the regular file inside the root it points to
 
@@ -186,22 +188,27 @@ class Scanner:
                      "tools may still read it more leniently than this scanner; read it by hand before trusting the folder")
         return None
 
-    def reasons_for(self, cmd, from_path, depth=0):
-        """(reasons, note): what a command does, following it one level into repo files."""
-        reasons = analyze_text(cmd)
-        notes = []
-        for target in self.script_targets(cmd, from_path, depth):
-            if target.startswith("npm:"):
-                sub_cmd = target[4:]
-                r2, n2 = self.reasons_for(sub_cmd, from_path, depth + 1)
-                reasons += r2
-                notes += n2
-                continue
-            body = self.read(target)
-            if body:
-                sub = analyze_text(body) + [("high", w) for _, w in long_hidden_lines(body, blobs=False)]
-                reasons += [(sv, f"{target}: {w}") for sv, w in sub]
-                notes.append(f"runs {target}")
+    def reasons_for(self, cmd, from_path):
+        """(reasons, notes): what a command does, following it into the scripts and files of the repo that it starts."""
+        reasons, notes, seen, queue = analyze_text(cmd), [], set(), [(cmd, 0)]
+        for sub_cmd, depth in queue:  # grows while we follow `npm run x`
+            for target in self.script_targets(sub_cmd, from_path, depth):
+                if target in seen:
+                    continue
+                seen.add(target)
+                if target is None or len(seen) > MAX_FOLLOW:
+                    return reasons + [("medium", "starts so many files or scripts that not all of them were read")], notes
+                if target.startswith("npm:"):
+                    queue.append((target[4:], depth + 1))
+                    reasons += analyze_text(target[4:])
+                    continue
+                if target not in self._script_reasons:
+                    body = self.read(target)
+                    self._script_reasons[target] = body and [(sv, f"{target}: {w}") for sv, w in analyze_text(body) + [
+                        ("high", w) for _, w in long_hidden_lines(body, blobs=False)]]
+                if self._script_reasons[target] is not None:
+                    reasons += self._script_reasons[target]
+                    notes.append(f"runs {target}")
         return reasons, notes
 
     def entry(self, base, when, rule, title, path, cmd, text="", extra_detail=""):
@@ -211,7 +218,7 @@ class Scanner:
         for sv, _ in reasons:
             if SEV_RANK[sv] > SEV_RANK[sev]:
                 sev = sv
-        parts = ([extra_detail] if extra_detail else []) + notes[:1] + [w for _, w in reasons]
+        parts = ([extra_detail] if extra_detail else []) + notes[:1] + list(dict.fromkeys(w for _, w in reasons))
         self.add(sev, when, rule, title, path, find_line(text, cmd[:40]) if text else 0, "; ".join(parts), cmd)
 
     _RUNNER = re.compile(r"(?:^|[\s;&|(])(?:node|python[\d.]*|sh|bash|zsh|ruby|perl|php|deno|bun|tsx|ts-node)\s+(?:-[\w-]+\s+)*(['\"]?)([^\s'\";&|]+)\1")

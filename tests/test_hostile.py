@@ -198,6 +198,13 @@ class Hostile(unittest.TestCase):
         self.assertEqual((len(r.findings), max(f.line for f in r.findings)), (10000, 30002))
         self.assertLess(time.time() - t, 30)
 
+    def test_scripts_that_start_each_other_are_fast(self):
+        t, n = time.time(), 60
+        every = "; ".join("npm run b%d" % i for i in range(n))
+        r = scan({"package.json": json.dumps({"scripts": {"postinstall": every, **{"b%d" % i: every + "; true %d" % i for i in range(n)}}})})
+        self.assertIn("not all of them", r.findings[0].detail)
+        self.assertLess(time.time() - t, 20)
+
     def test_no_other_computer_is_asked(self):
         s = Scanner(make({}))
         for name in ("\\\\host\\share\\x.js", "//host/share/x.js", "D:\\x.js", "x.js"):
