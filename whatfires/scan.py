@@ -58,6 +58,8 @@ DISGUISE_MAGIC = {
 AI_TEXT_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules", ".windsurfrules",
                  ".github/copilot-instructions.md")
 AI_TEXT_LOWER = {name.lower() for name in AI_TEXT_FILES}
+# Names of the project folder in commands of AI tools and editors: "$CLAUDE_PROJECT_DIR"/x.sh
+_PROJECT_DIR = re.compile(r'("?)\$(?:\{(?=[^}]*\}))?(?:(?:CLAUDE|CURSOR|GEMINI)_PROJECT_DIR|(?:containerW|w)orkspaceFolder|PWD)(?::-[^}"]*)?\}?("?)[/\\]')
 AI_TEXT_NAMES = {name.rsplit("/", 1)[-1] for name in AI_TEXT_LOWER}
 # Always suspicious: bidi controls and Unicode "tag" characters. Zero-width characters only count
 # when they sit between plain ASCII (emoji and Indic scripts use them legitimately).
@@ -253,6 +255,7 @@ class Scanner:
         if key in self._targets:
             return self._targets[key]
         out = []
+        cmd = _PROJECT_DIR.sub(lambda m: ("" if m.group(2) else m.group(1)) + "./", cmd)
         base = (self.root / from_path).parent
         cd = re.search(r"\bcd\s+(['\"]?)([^\s;&|'\"]+)\1\s*(?:&&|;)", cmd)
         starts = [self.root, base]
@@ -688,7 +691,7 @@ class Scanner:
                          "yarn will run a JavaScript file shipped in the repo", rel, n,
                          "normal for Yarn 2+ repos" if ok else "yarnPath is not the usual .yarn/releases/ location",
                          line.strip())
-            if re.match(r"\s*-\s*path:\s*\S+", line) and "plugins" in text:
+            if re.match(r"\s*(?:-\s*)?['\"]?path['\"]?\s*:\s*\S+", line) and "plugins" in text:
                 self.add("medium", "install", "yarn-plugin", "yarn plugin loaded from the repo", rel, n, "", line.strip())
 
     def yarnrc_classic(self, rel):

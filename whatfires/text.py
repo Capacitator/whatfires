@@ -211,7 +211,7 @@ _TAIL_CODE = re.compile(r"require|eval|exec|child_process|(?<!@)import |https?:|
 
 
 # In a comment or inside a string a gap is mostly alignment, so there a word such as "fetch" or "https:" is not enough.
-_CODE = re.compile(r"\b(?:require|eval|exec\w*|fetch|atob|Function|spawn\w*|system|import)\s*\(|child_process|__import__|process\.|base64")
+_CODE = re.compile(r"\b(?:require|eval|exec\w*|fetch|atob|Function|spawn\w*|system|import)\s*\(|child_process|__import__|process\.|base64_decode|b64decode")
 _STRING = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|`(?:[^`\\]|\\.)*`")
 # Characters that show nothing and can hold data. A worm (GlassWorm, 2025) hid its whole program like this. The flag of
 # England has six of them in a row, and some websites mark translated texts with 20 to 50 zero-width ones.
