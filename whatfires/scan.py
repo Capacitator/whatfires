@@ -469,6 +469,8 @@ class Scanner:
                 self.mcp(rel)
             elif low.endswith(".gemini/settings.json"):
                 self.gemini_settings(rel)
+            elif low.endswith(".codex/config.toml"):
+                self.codex(rel)
             elif low.endswith(".cursor/hooks.json"):
                 self.cursor_hooks(rel)
             elif base == ".envrc":
@@ -805,6 +807,17 @@ class Scanner:
             if isinstance(cmd, str) and cmd:
                 self.entry("medium", "open", "gemini-command", f"Gemini CLI setting {key} runs a command", rel, cmd, text)
         self.mcp(rel)
+
+    def codex(self, rel):
+        """MCP servers in Codex's config. Python 3.10 has no TOML reader."""
+        for m in re.finditer(r"^[ \t]*\[mcp_servers\.([^\]\n]+)\](.*(?:\n(?![ \t]*\[).*)*)", self.read(rel) or "", re.M):
+            command, args = (re.search(rf"^[ \t]*{key}[ \t]*=[ \t]*(.+)", m.group(2), re.M | flag)
+                             for key, flag in (("command", 0), ("args", re.S)))
+            if command:
+                words = re.findall(r"\"((?:[^\"\\]|\\.)*)\"|'([^']*)'", command.group(1).split("#")[0] + (args.group(1).split("]")[0] if args else ""))
+                self.entry("medium", "open", "mcp-server", f"MCP server {m.group(1)} is started as a local process", rel,
+                           " ".join(a or b for a, b in words), "", "Codex starts it once you trust the folder",
+                           line=line_at(m.string, m.start()))
 
     def mcp(self, rel):
         text = self.read(rel) or ""

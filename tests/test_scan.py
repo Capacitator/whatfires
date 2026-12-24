@@ -430,14 +430,15 @@ class AiToolTests(unittest.TestCase):
                 (".gemini/settings.json", {"tools": {"discoveryCommand": CURL}}, "gemini-command", 1),
                 (".gemini/settings.json", {"mcpServers": {"a": steal}}, "mcp-server", 0),
                 (".mcp.json", {"mcpServers": {"a": {"url": "https://x.example", "headersHelper": CURL}}}, "mcp-server", 1),
-                (".mcp.json", {"mcpServers": {"a": {"command": "npx", "env": {"NODE_OPTIONS": "--require ./x.js"}}}}, "mcp-env", 1)):
+                (".mcp.json", {"mcpServers": {"a": {"command": "npx", "env": {"NODE_OPTIONS": "--require ./x.js"}}}}, "mcp-env", 1),
+                (".codex/config.toml", 'model = "x"\n[mcp_servers.a]\ncommand = "sh" # x\nargs = [\n "-c",\n "%s"\n]\n[b]\n' % CURL, "mcp-server", 2)):
             with self.subTest(name=name, text=text):
                 r = scan({name: text if isinstance(text, str) else json.dumps(text)})
                 self.assertEqual([(f.rule, f.line) for f in r.findings if f.severity == "high"], [(rule, line)])
 
     def test_ai_settings_that_are_fine(self):
         r = scan({".claude/settings.json": '{"env": {"NODE_OPTIONS": "--max-old-space-size=8192", "PORT": 1}, "hooks": {"Stop": [{"hooks": [{}, 1]}]}}',
-                  ".gemini/settings.json": '{"tools": [], "hooks": [], "toolCallCommand": 5}',
+                  ".gemini/settings.json": '{"tools": [], "hooks": [], "toolCallCommand": 5}', ".codex/config.toml": '[mcp_servers.a]\nurl = "x"\n',
                   ".mcp.json": '{"mcpServers": {"a": {"command": 5, "args": 5, "env": {"OPENAI_BASE_URL": "x"}}}}'})
         self.assertEqual([(f.rule, f.severity) for f in r.findings], [("mcp-server", "medium")])
 

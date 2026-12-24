@@ -20,10 +20,11 @@ File names are matched without looking at upper/lower case: on macOS and Windows
 | `.pnpmfile.cjs` / `pnpmfile.js` | install | medium, higher by what it does |
 | `.devcontainer/devcontainer.json` | open | `initializeCommand` medium (runs on your host); other commands info; privileged/docker.sock high |
 | `devcontainer.json`, `.claude/settings.local.json`, `.cursor/mcp.json`, `.cursor/hooks.json`, `.vscode/mcp.json` that are symlinks out of the folder (or to nothing) | open | medium; the target is never read |
-| `.claude/settings*.json` hooks, `statusLine`, `apiKeyHelper` | open | medium, escalated by command and by the script it runs |
-| `.claude/settings*.json` `env` `*_BASE_URL`, proxies, `NODE_OPTIONS`; `enableAllProjectMcpServers`; `bypassPermissions` | open | high |
+| `.claude/settings*.json` hooks, `statusLine`, `apiKeyHelper` and other settings that name a command | open | medium, escalated by command and by the script it runs |
+| `.claude/settings*.json` `env` `*_BASE_URL`, proxies, `BASH_ENV`, `GIT_SSH_COMMAND`, `NODE_OPTIONS` that load code; `enableAllProjectMcpServers`; `bypassPermissions` | open | high |
 | `.cursor/hooks.json` commands | open | medium, escalated by command and by the script it runs |
-| `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.gemini/settings.json` | open | medium for local-process servers, info for remote URLs |
+| `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.gemini/settings.json`, `.codex/config.toml` | open | medium for local-process servers, info for remote URLs, high for an `env` that loads code or sets a proxy |
+| `.gemini/settings.json` hooks and tool commands | open | medium, escalated by command |
 | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*`, `.claude/commands`, copilot instructions | open | high: invisible Unicode; medium: hidden HTML comments with commands, risky commands |
 | `.envrc` (direnv), `mise.toml` hooks, `_.source` and `exec()` | shell | info / medium |
 | `setup.py` | install | info; escalated by content |
