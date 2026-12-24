@@ -270,6 +270,7 @@ class Scanner:
             raise NotADirectoryError(str(self.root))
         files = []
         self._bare = []  # folders that look like a bare git repository
+        self._git = []  # .git folders, or .git files that point to one
         SYMLINK_NAMES = (".vscode", ".claude", ".cursor", ".devcontainer", ".husky", ".gemini", ".mcp.json",
                          "tasks.json", "settings.json", "package.json", ".npmrc", ".envrc", "setup.py", "agents.md", "claude.md")  # lower case
         truncated = False
@@ -278,6 +279,8 @@ class Scanner:
             dirnames[:] = sorted((d for d in dirnames if d not in SKIP_DIRS), key=lambda d: (not d.startswith("."), d))
             if "HEAD" in filenames and ({"objects", "refs"} <= set(dirnames) or "commondir" in filenames):
                 self._bare.append(Path(dirpath))
+            if ".git" in filenames or os.path.lexists(os.path.join(dirpath, ".git")):
+                self._git.append(Path(dirpath, ".git"))
             for d in list(dirnames):
                 dp = Path(dirpath) / d
                 if os.path.islink(dp):  # Path.is_symlink() raises when a path is too long
@@ -330,7 +333,6 @@ class Scanner:
                      f"only the first {self.max_files} files were looked at (dot-folders first). Do not treat the result as clean")
         self.report.files_seen = len(files)
         rels = [self.rel(p) for p in files]
-        names = set(rels)
 
         for rel in rels:
             try:
@@ -340,7 +342,7 @@ class Scanner:
                          f"{type(exc).__name__}; read it by hand")
 
         try:
-            self.git_internals(names)
+            self.git_internals()
         except OSError as exc:
             self.add("medium", "shell", "scan-error", "could not look into .git", ".git", 0, type(exc).__name__)
         self.ignore_known()
@@ -951,23 +953,32 @@ class Scanner:
                 self.add("high", "shell", "git-config-exec", f"{label} can run a program on ordinary git commands",
                          label, n, why, shown)
 
-    def git_internals(self, names):
+    def git_internals(self):
         # A folder with HEAD, objects/ and refs/ (or HEAD and commondir) is a git repository to git, and unlike
         # .git/ it can be committed. Any git command run inside it obeys its config.
+        todo, seen = list(self._git), set(self._bare)
         for bare in self._bare:
             self.git_dir(bare, why="this folder is laid out like a git repository, so a git command run inside it "
                          "(a shell prompt showing git status is enough) will run it")
-        git, shown = self.root / ".git", ".git"
-        if git.is_symlink() or git.is_file():  # `gitdir: x`, as in a worktree or a submodule
-            m = None if git.is_symlink() else re.match(r"gitdir:\s*(.+)", self.read(shown, report_large=False) or "")
-            try:
-                git = (self.root / m.group(1).strip() if m else git).resolve()
-                shown = self.rel(git)
-            except (ValueError, OSError, RuntimeError):
-                self.report.notes.append(".git points outside this folder; that place was not scanned")
-                return
-        if git.is_dir() and git not in self._bare:
+        for git in todo:
+            shown = self.rel(git)
+            if git.is_symlink() or git.is_file():  # `gitdir: x`, as in a worktree or a submodule
+                m = None if git.is_symlink() else re.match(r"gitdir:\s*(.+)", self.read(shown, report_large=False) or "")
+                try:
+                    git = (git.parent / m.group(1).strip() if m else git).resolve()
+                    self.rel(git)
+                except (ValueError, OSError, RuntimeError):
+                    self.report.notes.append(safe(f"{shown} points outside this folder; that place was not scanned"))
+                    continue
+            if git in seen or not git.is_dir():
+                continue
+            seen.add(git)
             self.git_dir(git)
+            for sub in ("modules", "worktrees"):  # submodules and linked worktrees have their own config in here
+                for path, dirs, files in os.walk(git / sub, onerror=self.folder_unreadable):
+                    if "HEAD" in files:
+                        todo.append(Path(path))
+                    dirs[:] = sorted(d for d in dirs if d not in ("objects", "refs", "logs", "hooks"))
 
     def git_dir(self, git, **why):
         """The files in one git folder that can make git start a program."""

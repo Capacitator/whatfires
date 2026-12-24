@@ -653,6 +653,15 @@ class OtherTests(unittest.TestCase):
         symlink(os.path.join("..", "g"), os.path.join(root, ".git", "config"))
         self.assertEqual(rules(Scanner(root).run()), {"git-config-exec", "symlink"})
 
+    def test_git_folders_that_are_not_the_top_one(self):
+        bad, head = "[core]\n\tfsmonitor = ./x\n", "ref: refs/heads/main\n"
+        for files in ({"sub/.git/config": bad},  # a repository inside the folder
+                      {".git/modules/lib/config": bad, ".git/modules/lib/HEAD": head}):  # a submodule
+            with self.subTest(list(files)[0]):
+                self.assertEqual([(f.rule, f.severity) for f in scan(files).findings], [("git-config-exec", "high")])
+        r = scan({"sub/.git/hooks/pre-commit": "x", "sub/.git/config": ""})
+        self.assertEqual([(f.path, f.severity) for f in r.findings], [("sub/.git/hooks/pre-commit", "high")])
+
     def test_committed_git_folder_without_config_file(self):
         bad, head = "[core]\n\tfsmonitor = ./x\n", "ref: refs/heads/main\n"
         for files in ({"a/HEAD": head, "a/commondir": "../c", "a/config.worktree": bad},
