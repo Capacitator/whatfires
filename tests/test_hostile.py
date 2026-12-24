@@ -16,7 +16,7 @@ from unittest import mock
 from whatfires.cli import main
 from whatfires.report import render_json, render_markdown, render_text
 from whatfires.scan import Scanner
-from whatfires.text import analyze_text
+from whatfires.text import analyze_text, find_command
 
 from test_scan import make, rules, scan, symlink, REPO
 
@@ -293,6 +293,13 @@ class Hostile(unittest.TestCase):
                 r = scan({"package.json": '{"scripts":{"postinstall":"sh a.sh"}}', "a.sh": text % CURL})
                 self.assertEqual([f.severity for f in r.findings], ["info"])
         self.assertEqual(rules(scan({"setup.py": "# %s\nsetup()\n" % CURL}), "high"), set())
+
+    def test_looking_for_the_line_of_a_command_is_fast(self):
+        text = '{"scripts": {"a": "' + "a" * 300 + '", "postinstall": "' + "\\u0061" * 199 + '\\\\\\"b"}}'
+        t = time.time()
+        self.assertEqual([f.line for f in scan({"package.json": "\n" + text}).findings], [2])
+        self.assertEqual(find_command("\\\\" * 50000 + "a", "\\" * 199 + "b"), 1)
+        self.assertLess(time.time() - t, 20)
 
     def test_code_dressed_up_as_a_comment_or_a_hint(self):
         for text in ("echo \\\n#%s\n", "x=1;\\\n#| %s\n", 'f() {\n echo "%s"\n}\nf | sh\n', "# %s\nsed -n 's/^# //p' $0 | bash\n",

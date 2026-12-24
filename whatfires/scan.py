@@ -17,7 +17,7 @@ except ImportError:  # Python 3.10
     tomllib = None
 
 from .model import Finding, Report, SEV_RANK
-from .text import MAX_READ, SHOWS_NOTHING, analyze_text, clip, find_line, line_at, load_jsonc, long_hidden_lines, safe, without_comments
+from .text import MAX_READ, SHOWS_NOTHING, analyze_text, clip, find_command, find_key, find_line, line_at, load_jsonc, long_hidden_lines, safe, without_comments
 from .workflows import risky_checkouts
 
 SKIP_DIRS = {"node_modules", ".git", ".hg", ".svn", "venv", ".venv", "__pycache__", "target",
@@ -230,7 +230,7 @@ class Scanner:
                     notes.append(f"runs {target}")
         return reasons, notes
 
-    def entry(self, base, when, rule, title, path, cmd, text="", extra_detail=""):
+    def entry(self, base, when, rule, title, path, cmd, text="", extra_detail="", line=0):
         """Report one auto-run entry point; severity = max(base, what the command does)."""
         reasons, notes = self.reasons_for(cmd, path)
         sev = base
@@ -238,7 +238,7 @@ class Scanner:
             if SEV_RANK[sv] > SEV_RANK[sev]:
                 sev = sv
         parts = ([extra_detail] if extra_detail else []) + notes[:1] + list(dict.fromkeys(w for _, w in reasons))
-        self.add(sev, when, rule, title, path, find_line(text, cmd[:40]) if text else 0, "; ".join(parts), cmd)
+        self.add(sev, when, rule, title, path, line or (find_command(text, cmd) if text else 0), "; ".join(parts), cmd)
 
     _RUNNER = re.compile(r"(?:^|[\s;&|(])(?:node|python[\d.]*|sh|bash|zsh|ruby|perl|php|deno|bun|tsx|ts-node)\s+(?:-[\w-]+\s+)*(['\"]?)([^\s'\";&|]+)\1")
 
@@ -620,9 +620,10 @@ class Scanner:
             if name in NPM_HOOKS:
                 self.entry("info", "install", "npm-lifecycle",
                            f'npm script "{name}" runs during {"pnpm" if name.startswith("pnpm:") else "npm"} install',
-                           rel, cmd, text)
+                           rel, cmd, text, line=find_key(text, name, "scripts"))
             elif name in RUN_HOOKS and self.reasons_for(cmd, rel)[0]:
-                self.entry("info", "build", "npm-script", f'npm script "{name}"', rel, cmd, text)
+                self.entry("info", "build", "npm-script", f'npm script "{name}"', rel, cmd, text,
+                           line=find_key(text, name, "scripts"))
         for sect in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
             deps = data.get(sect)
             if isinstance(deps, dict):

@@ -288,6 +288,12 @@ class NpmTests(unittest.TestCase):
         r = scan({"package.json": '{"dependencies":{"a":"github:x/y","b":"^1.0.0"}}'})
         self.assertEqual([f.title for f in r.findings], ['dependency "a" is not from the npm registry'])
 
+    def test_line_of_a_script_with_quotes(self):
+        text = '{\n "install": 1,\n "scripts": {\n  "x": "node a.js",\n  "install": "node \\"a.js\\""\n }\n}'
+        self.assertEqual([f.line for f in scan({"package.json": text}).findings], [5])
+        text = '{"tasks": [{"label": "a",\n"command": "echo \\"x\\" \\u0026 y", "runOptions": {"runOn": "folderOpen"}}]}'
+        self.assertEqual([f.line for f in scan({".vscode/tasks.json": text}).findings], [2])
+
     def test_every_spelling_of_a_dependency_from_elsewhere(self):
         for spec in ("x/y", "x/y#main", "gitlab:x/y", "bitbucket:x/y", "gist:1a2b", "git@github.com:x/y.git", "../y", "y.tgz",
                      "git+ssh://git@github.com/x/y"):

@@ -65,6 +65,25 @@ def find_line(text: str, needle: str) -> int:
     return line_at(text, at) if at >= 0 else 0
 
 
+def find_command(text: str, cmd: str) -> int:
+    """Line of a command, which can be written with escapes in JSON: "say \\"hi\\"" or "\\u0026"."""
+    cmd = cmd.lstrip()
+    start = cmd[:200]
+    line = find_line(text, start.split("\n")[0]) or find_line(text, cmd[:40].split("\n")[0])
+    if not line and start:  # each character in one of the two ways that JSON can write it; never two that look alike
+        rx = "".join(rf"(?:{re.escape(json.dumps(c, ensure_ascii=False)[1:-1])}|\\u(?i:{ord(c):04x}))" for c in start)
+        m = re.search(rx, text)
+        line = line_at(text, m.start()) if m else 0
+    return line
+
+
+def find_key(text: str, key: str, after: str = "") -> int:
+    """Line of a JSON key, looked for after another key."""
+    first = re.search(rf'"{re.escape(after)}"\s*:', text) if after else None
+    m = re.compile(rf'"{re.escape(key)}"\s*:').search(text, first.end() if first else 0)
+    return line_at(text, m.start()) if m else 0
+
+
 def clip(s: str, width: int = 140) -> str:
     s = " ".join(str(s).split())
     return s if len(s) <= width else s[: width - 1] + "…"
