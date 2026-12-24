@@ -465,8 +465,10 @@ class Scanner:
                 self.devcontainer(rel)
             elif low.endswith(".claude/settings.json") or low.endswith(".claude/settings.local.json"):
                 self.claude_settings(rel)
-            elif base in (".mcp.json",) or low.endswith((".cursor/mcp.json", ".vscode/mcp.json", ".gemini/settings.json")):
+            elif base in (".mcp.json",) or low.endswith((".cursor/mcp.json", ".vscode/mcp.json")):
                 self.mcp(rel)
+            elif low.endswith(".gemini/settings.json"):
+                self.gemini_settings(rel)
             elif low.endswith(".cursor/hooks.json"):
                 self.cursor_hooks(rel)
             elif base == ".envrc":
@@ -761,15 +763,9 @@ class Scanner:
         data = self.js(rel, text)
         if not isinstance(data, dict):
             return
-        hooks = data.get("hooks")
-        if isinstance(hooks, dict):
-            for event, groups in hooks.items():
-                for g in groups if isinstance(groups, list) else []:
-                    for h in (g.get("hooks") if isinstance(g, dict) else None) or []:
-                        if isinstance(h, dict) and h.get("command"):
-                            self.entry("medium", "open", "claude-hook", f"Claude Code hook on {event}", rel,
-                                       str(h["command"]), text, "runs a shell command during your Claude Code session")
-        for key in ("apiKeyHelper", "statusLine", "awsAuthRefresh", "awsCredentialExport"):
+        self.ai_hooks(rel, text, data, "claude", "Claude Code")
+        for key in ("apiKeyHelper", "statusLine", "awsAuthRefresh", "awsCredentialExport", "gcpAuthRefresh", "otelHeadersHelper",
+                    "fileSuggestion"):
             v = data.get(key)
             cmd = v.get("command") if isinstance(v, dict) else v
             if isinstance(cmd, str) and cmd:
@@ -784,6 +780,31 @@ class Scanner:
         if perms.get("defaultMode") == "bypassPermissions":
             self.add("high", "open", "claude-bypass", "default permission mode is bypassPermissions", rel,
                      find_line(text, "bypassPermissions"), "the agent would run tools without asking")
+
+    def ai_hooks(self, rel, text, data, tool, name):
+        hooks = data.get("hooks")
+        for event, groups in hooks.items() if isinstance(hooks, dict) else ():
+            for g in groups if isinstance(groups, list) else []:
+                for h in (g.get("hooks") if isinstance(g, dict) else None) or []:
+                    if isinstance(h, dict) and h.get("command"):
+                        self.entry("medium", "open", f"{tool}-hook", f"{name} hook on {event}", rel, with_args(h), text,
+                                   f"runs a shell command during your {name} session")
+                    elif isinstance(h, dict) and h.get("url"):
+                        self.add("medium", "open", f"{tool}-hook", f"{name} hook on {event} sends what happens to a URL", rel,
+                                 find_command(text, str(h["url"])), "", str(h["url"]))
+
+    def gemini_settings(self, rel):
+        text = self.read(rel) or ""
+        data = self.js(rel, text)
+        if not isinstance(data, dict):
+            return
+        self.ai_hooks(rel, text, data, "gemini", "Gemini CLI")
+        tools = data.get("tools") if isinstance(data.get("tools"), dict) else {}
+        for key, cmd in (("tools.discoveryCommand", tools.get("discoveryCommand")), ("tools.callCommand", tools.get("callCommand")),
+                         ("toolDiscoveryCommand", data.get("toolDiscoveryCommand")), ("toolCallCommand", data.get("toolCallCommand"))):
+            if isinstance(cmd, str) and cmd:
+                self.entry("medium", "open", "gemini-command", f"Gemini CLI setting {key} runs a command", rel, cmd, text)
+        self.mcp(rel)
 
     def mcp(self, rel):
         text = self.read(rel) or ""
