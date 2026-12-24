@@ -140,7 +140,8 @@ class AnalyzeTests(unittest.TestCase):
 
     def test_deleting_the_home_folder(self):
         for cmd in ("rm -rf ~", "rm -rf ~/", "rm -fr ~/*", 'rm -rf "$HOME"', "rm -rf ${HOME}/", "rm -r -f $HOME; true", "rm -Rf /",
-                    "rm -rf --no-preserve-root /", "rm --recursive --force ~"):
+                    "rm -rf --no-preserve-root /", "rm --recursive --force ~", "rm -rfvvvvvvvvv ~", "rm -rf ~/*/",
+                    """node -e 'x.execSync("rm -rf ~/*", {})'"""):
             with self.subTest(cmd):
                 self.assertEqual(analyze_text(cmd), [("high", "recursively deletes your home or root folder")])
         for cmd in ("rm -rf ~/.cache/x", "rm -rf /tmp/x", 'rm -rf "$HOME/x"', "rm -rf ./", "rm -f ~", "rm -rf $HOMEBREW", "npm rm x"):
@@ -257,6 +258,13 @@ class NpmTests(unittest.TestCase):
         f = [x for x in r.findings if x.rule == "npm-lifecycle"][0]
         self.assertEqual(f.severity, "medium")
         self.assertIn("setup.js", f.detail)
+
+    def test_script_with_brackets_in_its_name(self):
+        self.assertEqual(scan({".envrc": "'./a(1).sh'", "a(1).sh": "crontab x"}).worst(), "high")
+
+    def test_build_rs_that_reads_a_file(self):
+        for call, worst in (('read_to_string("x/a.json")', "info"), ('Command::new("x/a.json")', "high")):
+            self.assertEqual(scan({"build.rs": "fn main() { %s; }" % call, "x/a.json": "crontab"}).worst(), worst, call)
 
     def test_script_file_is_followed_wherever_the_command_starts_it(self):
         for cmd in ("./x/a.sh", "x/a.sh", "true && ./x/a.sh", "A=1 ./x/a.sh", ". ./x/a.sh", "source x/a.sh", "(cd x; ./a.sh)",
@@ -508,6 +516,10 @@ class OtherTests(unittest.TestCase):
     def test_pth_import(self):
         r = scan({"x.pth": "import os; os.system('id')\n"})
         self.assertIn("pth-import", rules(r, "high"))
+        for text in ("\rimport os\n", "\x0cimport os\n", "x\rimport os"):
+            with self.subTest(text):
+                self.assertEqual(rules(scan({"x.pth": text}), "high"), {"pth-import"})
+        self.assertEqual(rules(scan({".pre-commit-config.yaml": "- repo: local\n\r  entry: x"})), {"precommit-local"})
 
     def test_pip_index_and_url(self):
         r = scan({"requirements.txt": "--extra-index-url https://x.example/simple\nrequests\ngit+https://x.example/a.git\n"})
@@ -521,7 +533,8 @@ class OtherTests(unittest.TestCase):
                 self.assertEqual(rules(scan({"requirements.txt": line + "\n"})), {"pip-url-dep"})
         for line in ("-ihttps://x.example/simple", "--index-url=https://pypi.org.x.example/simple", "--pypi-url https://x.example",
                      "--extra-index https://x.example", "\ufeff-i https://x.example", "-i https://pypi.org/simple -f https://x.example",
-                     "--index-url https://pypi.org/simple --extra-index-url https://x.example/simple"):
+                     "--index-url https://pypi.org/simple --extra-index-url https://x.example/simple",
+                     '-i https://pypi.org/simple "--extra-index-url" https://x.example', '-i https://pypi.org".x.example"/simple'):
             with self.subTest(line):
                 self.assertEqual(rules(scan({"requirements.txt": line + "\n"})), {"pip-index"})
         self.assertEqual(scan({"requirements.txt": "--index-url https://pypi.org/simple\n-i https://pypi.org/simple\n"

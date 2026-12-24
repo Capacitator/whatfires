@@ -140,6 +140,9 @@ class Hostile(unittest.TestCase):
             self.assertNotIn("\x1b", out)
             self.assertIn("a\\x1b[31mb", out)
 
+    def test_unreadable_git_folder_does_not_lose_the_report(self):
+        self.assertIn("direnv", rules(scan({".git": "gitdir: " + "a" * 300, ".envrc": "x"})))
+
     def test_blank_lines_and_spaces_are_fast(self):
         t = time.process_time()
         for name in ("mise.toml", ".cargo/config.toml", "pyproject.toml", "x.pth", ".pre-commit-config.yaml"):

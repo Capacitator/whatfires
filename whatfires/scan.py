@@ -195,7 +195,7 @@ class Scanner:
 
     # a file in the repo that is the command itself: ./x.sh, scripts/x.sh, a && ./x.sh, . ./x.sh
     _DIRECT = re.compile(r"(?:^|[;&|(\n`]|(?<![^\s;&|(])(?:source|exec|sudo|env|time|then|do|else|[.!{])\s)[^\S\n]*(?:\w+=[^\s;&|]*\s+)*"
-                         r"(['\"]?)([\w.-]+/[^\s;&|'\")`]+)\1")
+                         r"(?:(['\"])([\w.-]+/[^\s;&|'\"]+)\1|([\w.-]+/[^\s;&|'\")`]+))")
 
     def script_targets(self, cmd, from_path, depth=0):
         """Repo files (or `npm:<script body>`) a command would run. Never leaves the root."""
@@ -208,7 +208,9 @@ class Scanner:
             starts.insert(0, base / cd.group(2))
             starts.insert(0, self.root / cd.group(2))
         cands = [m.group(2) for m in self._RUNNER.finditer(cmd)]
-        cands += [m.group(2) for m in self._DIRECT.finditer(cmd)]
+        rust = from_path.lower().endswith(".rs")  # its "(" is a call, not a subshell
+        cands += [m.group(2) or m.group(3) for m in self._DIRECT.finditer(cmd)
+                  if not rust or cmd.endswith("Command::new(", 0, m.start() + 1)]
         for cand in cands:
             if cand.startswith(("-", "/", "~", "http")):
                 continue
@@ -315,7 +317,10 @@ class Scanner:
                 self.add("medium", "open", "scan-error", "could not analyse this file", rel, 0,
                          f"{type(exc).__name__}; read it by hand")
 
-        self.git_internals(names)
+        try:
+            self.git_internals(names)
+        except OSError as exc:
+            self.add("medium", "shell", "scan-error", "could not look into .git", ".git", 0, type(exc).__name__)
         self.ignore_known()
         self.report.findings.sort(key=lambda f: (-SEV_RANK[f.severity], f.path, f.line))
         return self.report
@@ -708,7 +713,8 @@ class Scanner:
     def python_autoload(self, rel):
         text = self.read(rel) or ""
         if rel.endswith(".pth"):
-            if re.search(r"^[ \t]*import\s", text, re.M):
+            # Python also ends a line at a lone carriage return or form feed
+            if any(re.match(r"\s*import(?:\s|$)", line) for line in text.splitlines()):
                 self.add("high", "build", "pth-import", ".pth file with an import line runs on every Python start", rel,
                          find_line(text, "import"), "", text.strip()[:120])
         else:
@@ -724,11 +730,12 @@ class Scanner:
                              "packages may come from a server the repo chose", line.strip())
         for n, line in enumerate(text.removeprefix("\ufeff").splitlines(), 1):
             s = re.sub(r"(?:^|\s)#.*", "", line).strip()
-            opts = PIP_INDEX.findall(s) if s.startswith("-") else []
+            plain = re.sub(r"['\"\\]", "", s)  # pip reads quotes like a shell does
+            opts = PIP_INDEX.findall(plain) if plain.startswith("-") else []
             if any(name.startswith(("--f", "--t", "-f")) or host(value) not in PYPI for name, value in opts):
                 self.add("medium", "install", "pip-index", "pip is pointed at another package index", rel, n,
                          "packages may come from a server the repo chose", s)
-            elif PIP_URL.match(PIP_INDEX.sub("", s).strip() if opts else s):
+            elif PIP_URL.match(PIP_INDEX.sub("", plain).strip() if opts else plain):
                 self.add("medium", "install", "pip-url-dep", "dependency installed from a URL", rel, n,
                          "its setup.py runs on install", s)
 
@@ -782,7 +789,7 @@ class Scanner:
     def precommit(self, rel):
         text = self.read(rel) or ""
         if re.search(r"repo:\s*local", text):
-            for m in re.finditer(r"^[ \t]*entry:\s*(.+)$", text, re.M):
+            for m in re.finditer(r"^[^\S\n]*entry:\s*(.+)$", text, re.M):
                 self.entry("info", "commit", "precommit-local", "pre-commit local hook", rel, m.group(1).strip(), text)
 
     def workflow(self, rel):

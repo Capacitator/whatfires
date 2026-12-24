@@ -90,8 +90,8 @@ COMMAND_RULES = [
      "high", "runs an encoded PowerShell command"),
     (re.compile(r"\b(?:crontab|launchctl|schtasks|systemctl\s+enable)\b|LaunchAgents|LaunchDaemons|CurrentVersion\\Run", re.I),
      "high", "installs something that survives a reboot (persistence)"),
-    (re.compile(r"\brm\s+(?:-[a-z-]+\s+){0,4}?-(?:(?=[a-z]*r)[a-z]{1,9}|-recursive)\s+(?:-[a-z-]+\s+){0,4}['\"]?(?:~|\$HOME\b|\$\{HOME\}|/)"
-                r"['\"]?/?\*?['\"]?(?=\s|$|[;&|)])", re.I),
+    (re.compile(r"\brm\s+(?:-[a-z-]+\s+){0,4}?-(?:(?=[a-z]*r)[a-z]+|-recursive)\s+(?:-[a-z-]+\s+){0,4}['\"]?(?:~|\$HOME\b|\$\{HOME\}|/)"
+                r"(?:/\*|['\"]?/?\*?['\"]?(?=\s|$|[;&|)]))", re.I),
      "high", "recursively deletes your home or root folder"),
     (re.compile(r"(?:\.ssh/(?:id_|config|authorized)|id_rsa|id_ed25519|\.aws/credentials|\.netrc|Keychains|Login Data|"
                 r"cookies\.sqlite|wallet\.dat|metamask|Application Support/Exodus|\.config/gcloud/(?:credentials|application_default))", re.I),
