@@ -17,7 +17,7 @@ except ImportError:  # Python 3.10
     tomllib = None
 
 from .model import Finding, Report, SEV_RANK
-from .text import MAX_READ, analyze_text, clip, find_line, line_at, load_jsonc, long_hidden_lines, safe, without_comments
+from .text import MAX_READ, SHOWS_NOTHING, analyze_text, clip, find_line, line_at, load_jsonc, long_hidden_lines, safe, without_comments
 from .workflows import risky_checkouts
 
 SKIP_DIRS = {"node_modules", ".git", ".hg", ".svn", "venv", ".venv", "__pycache__", "target",
@@ -935,9 +935,9 @@ class Scanner:
 
     def ai_text(self, rel):
         text = (self.read(rel) or "").lstrip("\ufeff")
-        if INVISIBLE.search(text):
+        if INVISIBLE.search(text) or SHOWS_NOTHING.search(text):
             self.add("high", "open", "ai-invisible-text", "instruction file contains invisible Unicode characters", rel,
-                     next((n for n, l in enumerate(text.splitlines(), 1) if INVISIBLE.search(l)), 0),
+                     next((n for n, l in enumerate(text.splitlines(), 1) if INVISIBLE.search(l) or SHOWS_NOTHING.search(l)), 0),
                      "text a human cannot see but an AI agent reads (prompt injection)")
         pos = 0
         while True:

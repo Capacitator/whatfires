@@ -1,6 +1,7 @@
 """Small text helpers: JSONC parsing, line lookup, and command/content analysis."""
 from __future__ import annotations
 
+import base64
 import json
 import re
 from bisect import bisect_left
@@ -193,7 +194,10 @@ _TAIL_CODE = re.compile(r"require|eval|exec|child_process|import |https?:|fetch|
 # In a comment or inside a string a gap is mostly alignment, so there a word such as "fetch" or "https:" is not enough.
 _CODE = re.compile(r"\b(?:require|eval|exec\w*|fetch|atob|Function|spawn\w*|system|import)\s*\(|child_process|__import__|process\.|base64")
 _STRING = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|`(?:[^`\\]|\\.)*`")
+# Characters that show nothing. Eight in a row can hold data: a worm (GlassWorm, 2025) hid its whole program like this.
+SHOWS_NOTHING = re.compile("[\u200b-\u200d\u2060-\u2064\ufe00-\ufe0f\u3164\uffa0\U000e0000-\U000e01ef]{8,}")
 _BLOB = re.compile(r"[A-Za-z0-9+/=]{1500,}")
+_ESCAPED = re.compile(r"\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4}))")
 
 
 def _hides_code(line):
@@ -205,14 +209,32 @@ def _hides_code(line):
     return bool((_CODE if aligned else _TAIL_CODE).search(line, m.end(), m.end() + 4000))
 
 
+def _holds_text(line):
+    """False for a blob that is data, such as an image or a source map. Hidden code is text again when it is decoded."""
+    m = _BLOB.search(line)
+    if m:
+        chunk = m.group()[:4000].strip("=")
+        try:
+            data = base64.b64decode(chunk[:len(chunk) // 4 * 4])
+        except ValueError:
+            return False
+        return not re.match(rb"\s*(?:\{\s*\"|<(?:svg|\?xml|!|html))", data) and \
+            sum(32 <= c < 127 or c in (9, 10, 13) for c in data) > 0.95 * len(data)
+    codes = [int(a or b, 16) for a, b in _ESCAPED.findall(line)]
+    return sum(32 <= c < 127 for c in codes) > 0.6 * len(codes)
+
+
 def long_hidden_lines(text: str, blobs: bool = True):
-    """Yield (line number, severity, why) for lines that hide code far to the right or are huge blobs."""
+    """Yield (line number, severity, why) for lines that hide code far to the right, in characters that show nothing, or in a blob."""
     for n, line in enumerate(text.split("\n"), 1):
         if len(line) > 90 and _hides_code(line):
             yield n, "high", "code hidden after a long run of spaces/tabs (scrolls off screen)"
+        elif not line.isascii() and SHOWS_NOTHING.search(line):
+            yield n, "high", "a long run of characters that show nothing, which can hold a hidden program"
         elif blobs and len(line) > 2000 and not line.lstrip().startswith(("{", "[", "<")):
             if _BLOB.search(line) or line.count("\\x") > 200 or line.count("\\u") > 200:
-                yield n, "medium", "huge encoded blob on a single line"
+                yield (n, "medium", "huge encoded blob on a single line, and it is text again when decoded") if _holds_text(line) else (
+                    n, "info", "huge block of encoded data on a single line")
 
 
 # Control characters, line separators, and bidi controls that make text display in a different order.

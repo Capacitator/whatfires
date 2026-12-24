@@ -1,4 +1,5 @@
 """Hostile and boring inputs: the scanner must never crash, hang, be silenced, or cry wolf."""
+import base64
 import contextlib
 import io
 import json
@@ -304,9 +305,14 @@ class Hostile(unittest.TestCase):
 
     def test_ways_to_hide_code_in_a_line(self):
         gap, evil = " " * 200, "eval(atob('eA=='))"
+        carrier = "".join(chr(0xE0100 + ord(c)) for c in evil)
         for line in ("x = 1;%s%s", "%s%s", "let s = '%s'; %s", "/* don't */%s%s; /* won't */", "* 2%s; %s", "`%s${%s}`"):
             with self.subTest(line):
                 self.assertEqual(rules(scan({"a.js": "a\n" * 9 + line % (gap, evil)}), "high"), {"hidden-code"})
+        for name in ("a.js", "a.py", "AGENTS.md"):
+            with self.subTest(name):
+                r = scan({name: "a\n" * 9 + "s(`%s`)\n" % carrier})
+                self.assertEqual([(f.severity, f.line) for f in r.findings], [("high", 10)])
 
     def test_alignment_and_data_are_not_hidden_code(self):
         gap = " " * 120
@@ -314,6 +320,12 @@ class Hostile(unittest.TestCase):
                      "%sreturn importantValue;", "x = 1;%s// see the import notes"):
             with self.subTest(line):
                 self.assertEqual(rules(scan({"a.js": "a\n" * 9 + line % gap}), "high"), set())
+        blobs = {"image": bytes(range(256)) * 9, "source map": b'{"version":3,"sources":["a.js"]}' * 60, "svg": b"<svg xmlns='http://x'>" * 90,
+                 "code": b"const c = require('child_process'); c.exec('x');" * 40}
+        for name, data in blobs.items():
+            with self.subTest(name):
+                r = scan({"a.js": "a\n" * 9 + "x = '%s'" % base64.b64encode(data).decode()})
+                self.assertEqual([f.severity for f in r.findings], ["medium" if name == "code" else "info"])
 
     def test_wrong_json_types_do_not_crash(self):
         for name, body in {
