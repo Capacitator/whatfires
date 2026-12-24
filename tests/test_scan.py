@@ -478,7 +478,8 @@ class AiToolTests(unittest.TestCase):
                     self.assertEqual([(f.rule, f.line) for f in r.findings if f.severity == "high"], [(rule, line)])
 
     def test_ai_settings_that_are_fine(self):
-        for fine in ("--max_old_space_size=8192", "$NODE_OPTIONS --max-old-space-size 4096 --no-warnings", "--enable-source-maps --trace-warnings", ""):
+        for fine in ("--max_old_space_size=8192", "$NODE_OPTIONS --max-old-space-size 4096 --no-warnings", "--enable-source-maps --trace-warnings", "",
+                     "--experimental-sqlite --preserve-symlinks", "--experimental-json-modules"):
             self.assertEqual(scan({".claude/settings.json": json.dumps({"env": {"NODE_OPTIONS": fine}})}).findings, [], fine)
         r = scan({".claude/settings.json": '{"env": {"NODE_OPTIONS": "--max-old-space-size=8192", "PORT": 1}, "hooks": {"Stop": [{"hooks": [{}, 1]}]}}',
                   ".gemini/settings.json": '{"tools": [], "hooks": [], "toolCallCommand": 5}', ".codex/config.toml": '[mcp_servers.a]\nurl = "x"\n',

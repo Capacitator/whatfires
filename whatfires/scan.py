@@ -18,7 +18,7 @@ except ImportError:  # Python 3.10
     tomllib = None
 
 from .model import Finding, Report, SEV_RANK
-from .text import MAX_READ, SHOWS_NOTHING, analyze_text, clip, find_command, find_key, find_line, line_at, load_jsonc, long_hidden_lines, safe
+from .text import _SHELLS, MAX_READ, SHOWS_NOTHING, analyze_text, clip, find_command, find_key, find_line, line_at, load_jsonc, long_hidden_lines, safe
 from .workflows import risky_checkouts
 
 SKIP_DIRS = {"node_modules", ".git", ".hg", ".svn", "venv", ".venv", "__pycache__", "target",
@@ -70,7 +70,8 @@ _RISKY_ENV = re.compile(r"(?i:https?_proxy|all_proxy)$|(?:\w*BASE_URL|NODE_OPTIO
 _FINE_NODE_OPTIONS = re.compile(r"(?:\s*(?:\$\{?NODE_OPTIONS(?::-)?\}?|--(?:max[-_](?:old|semi)[-_]space[-_]size(?:[-_]percentage)?(?:[= ]\d+)?|"
                                 r"(?:no|trace|disallow|throw|unhandled)-[\w-]+(?:=[\w-]+)?|enable-source-maps|expose[-_]gc|"
                                 r"openssl-legacy-provider|use-(?:openssl|system|bundled)-ca|stack-trace-limit=\d+|dns-result-order=\w+|"
-                                r"max-http-header-size=\d+|experimental-(?:vm-modules|fetch|strip-types|transform-types|specifier-resolution=\w+)))"
+                                r"max-http-header-size=\d+|preserve-symlinks(?:-main)?|experimental-specifier-resolution=\w+|"
+                                r"experimental-(?!loader|config|default|sea|policy)[a-z-]+))"
                                 r"(?=\s|$))*\s*")
 
 
@@ -1107,7 +1108,8 @@ class Scanner:
             for key in ("runner", "rustc-wrapper", "rustc-workspace-wrapper", "rustc", "linker"):
                 m = re.search(rf"^[^#\n]*?(?<![\w-]){key}[\"']?\s*=.*$", text, re.M)
                 if m:
-                    here = re.search(r"[/\\.]", m.group(0).split("=", 1)[1])  # `linker = "clang"` is common
+                    value = m.group(0).split("=", 1)[1]  # `linker = "clang"` is common, and so is `runner = "probe-rs run"`
+                    here = re.search(r"[/\\]|\.(?!exe\b)", value) or key == "runner" and re.search(rf"\b(?:{_SHELLS})\b|^\s*\[[^\]]*$", value)
                     self.add("medium" if here else "info", "build", "cargo-config", f"cargo config sets {key}", rel, find_line(text, key), "", m.group(0).strip())
 
     def disguised(self, rel, ext):

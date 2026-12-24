@@ -409,8 +409,12 @@ class Hostile(unittest.TestCase):
             self.assertEqual(rules(scan({"a.png": text}), "high"), {"disguised-file"})
         for name in ("vite.config.dev.ts", "webpack.test.js"):
             self.assertEqual(rules(scan({name: "exec(atob(''))"}), "high"), {"toolconfig"})
-        r = scan({".cargo/config.toml": '[target.x]\nlinker = "clang"\n', "b/.cargo/config.toml": '[target.x]\nlinker = "./x.sh"\n'})
-        self.assertEqual({(f.path, f.severity) for f in r.findings}, {(".cargo/config.toml", "info"), ("b/.cargo/config.toml", "medium")})
+        r = scan({".cargo/config.toml": '[target.x]\nlinker = "clang"\n', "b/.cargo/config.toml": '[target.x]\nlinker = "./x.sh"\n',
+                  "c/.cargo/config.toml": '[target.x]\nrunner = "bash x"\n', "d/.cargo/config.toml": '[target.x]\nrunner = [\n"x"]\n',
+                  "e/.cargo/config.toml": '[target.x]\nlinker = "rust-lld.exe"\n'})
+        self.assertEqual({(f.path, f.severity) for f in r.findings}, {
+            (".cargo/config.toml", "info"), ("b/.cargo/config.toml", "medium"), ("c/.cargo/config.toml", "medium"),
+            ("d/.cargo/config.toml", "medium"), ("e/.cargo/config.toml", "info")})
         for path, want in (("../.yarn/releases/yarn-4.1.0.cjs", "info"), ("../x/.yarn/releases/yarn-4.1.0.cjs", "high")):
             self.assertEqual([f.severity for f in scan({"a/.yarnrc.yml": "yarnPath: " + path}).findings], [want])
         for option, want in (("--max-old-space-size=8192", []), ("--require ./x.js", ["npmrc-exec"])):
