@@ -1,0 +1,52 @@
+# The repositories behind NOISE-SAMPLE.md, all on GitHub, at their newest commit on 24 Dec 2026.
+
+# 474 repositories, used to fix the rules
+js-ts-lib: facebook/react vuejs/core vuejs/vue sveltejs/svelte angular/angular preactjs/preact solidjs/solid lit/lit
+  alpinejs/alpine jquery/jquery d3/d3 mrdoob/three.js chartjs/Chart.js lodash/lodash axios/axios expressjs/express fastify/fastify
+  koajs/koa nestjs/nest socketio/socket.io prisma/prisma typeorm/typeorm sequelize/sequelize drizzle-team/drizzle-orm trpc/trpc
+  colinhacks/zod reduxjs/redux pmndrs/zustand pmndrs/jotai TanStack/query TanStack/router webpack/webpack vitejs/vite
+  rollup/rollup evanw/esbuild parcel-bundler/parcel babel/babel eslint/eslint prettier/prettier
+  typescript-eslint/typescript-eslint jestjs/jest vitest-dev/vitest mochajs/mocha microsoft/playwright cypress-io/cypress
+  puppeteer/puppeteer storybookjs/storybook tailwindlabs/tailwindcss twbs/bootstrap shadcn-ui/ui mui/material-ui
+  ant-design/ant-design chakra-ui/chakra-ui radix-ui/primitives framer/motion greensock/GSAP date-fns/date-fns moment/moment
+  iamkun/dayjs sindresorhus/got chalk/chalk yargs/yargs tj/commander.js nodemailer/nodemailer lovell/sharp Automattic/mongoose
+  mongodb/node-mongodb-native redis/node-redis
+js-web-app: vercel/next.js nuxt/nuxt withastro/astro gatsbyjs/gatsby remix-run/remix calcom/cal.com excalidraw/excalidraw
+  tldraw/tldraw outline/outline TryGhost/Ghost strapi/strapi directus/directus n8n-io/n8n supabase/supabase appwrite/appwrite
+  Budibase/budibase nocodb/nocodb RocketChat/Rocket.Chat mattermost/mattermost louislam/uptime-kuma umami-software/umami
+  plausible/analytics makeplane/plane twentyhq/twenty documenso/documenso formbricks/formbricks dubinc/dub medusajs/medusa
+  payloadcms/payload hoppscotch/hoppscotch usebruno/bruno immich-app/immich jellyfin/jellyfin-web electron/electron
+  tauri-apps/tauri hexojs/hexo facebook/docusaurus vuejs/vitepress mermaid-js/mermaid
+python: django/django pallets/flask fastapi/fastapi psf/requests encode/httpx encode/starlette pydantic/pydantic
+  sqlalchemy/sqlalchemy celery/celery scrapy/scrapy pytest-dev/pytest python-poetry/poetry pypa/pip pypa/setuptools psf/black
+  astral-sh/ruff astral-sh/uv python/mypy pallets/click Textualize/rich Textualize/textual tiangolo/typer tornadoweb/tornado
+  aio-libs/aiohttp boto/boto3 ansible/ansible home-assistant/core yt-dlp/yt-dlp ytdl-org/youtube-dl httpie/cli certbot/certbot
+  paramiko/paramiko python-pillow/Pillow beetbox/beets sherlock-project/sherlock mitmproxy/mitmproxy locustio/locust saleor/saleor
+  wagtail/wagtail getsentry/sentry-python
+rust: rust-lang/rustlings rust-lang/cargo tokio-rs/tokio tokio-rs/axum serde-rs/serde clap-rs/clap BurntSushi/ripgrep sharkdp/bat
+  sharkdp/fd starship/starship alacritty/alacritty zellij-org/zellij helix-editor/helix denoland/deno rustdesk/rustdesk
+  bevyengine/bevy actix/actix-web SergioBenitez/Rocket diesel-rs/diesel ajeetdsouza/zoxide eza-community/eza gitui-org/gitui
+  nushell/nushell swc-project/swc
+go: gin-gonic/gin labstack/echo gofiber/fiber gohugoio/hugo junegunn/fzf jesseduffield/lazygit jesseduffield/lazydocker cli/cli
+  spf13/cobra spf13/viper charmbracelet/bubbletea charmbracelet/glow caddyserver/caddy traefik/traefik syncthing/syncthing
+  rclone/rclone restic/restic go-gitea/gitea gogs/gogs ollama/ollama etcd-io/etcd minio/minio pocketbase/pocketbase
+  FiloSottile/mkcert fatedier/frp v2ray/v2ray-core stretchr/testify golang/tools
+c-cpp: redis/redis nginx/nginx curl/curl git/git tmux/tmux vim/vim neovim/neovim jqlang/jq ggml-org/llama.cpp ggml-org/whisper.cpp
+  nlohmann/json google/googletest fmtlib/fmt ocornut/imgui raysan5/raylib libuv/libuv openssl/openssl sqlite/sqlite
+  obsproject/obs-studio godotengine/godot bitcoin/bitcoin SerenityOS/serenity facebook/rocksdb protocolbuffers/protobuf
+java-kotlin: spring-projects/spring-boot spring-projects/spring-petclinic google/guava google/gson square/okhttp square/retrofit
+  square/leakcanary bumptech/glide ReactiveX/RxJava mockito/mockito junit-team/junit5 iluwatar/java-design-patterns
+  TheAlgorithms/Java apache/kafka apache/dubbo netty/netty JetBrains/kotlin-web-site ktorio/ktor
+ruby: rails/rails jekyll/jekyll sinatra/sinatra heartcombo/devise fastlane/fastlane Homebrew/brew mastodon/mastodon forem/forem
+  rubocop/rubocop puma/puma sidekiq/sidekiq discourse/discourse
+php: laravel/laravel laravel/framework symfony/symfony composer/composer guzzle/guzzle sebastianbergmann/phpunit
+  WordPress/WordPress monicahq/monica koel/koel filamentphp/filament
+csharp: jellyfin/jellyfin PowerShell/PowerShell DapperLib/Dapper JamesNK/Newtonsoft.Json App-vNext/Polly AutoMapper/AutoMapper
+  dotnet/efcore microsoft/PowerToys ShareX/ShareX jasontaylordev/CleanArchitecture
+swift-mobile: Alamofire/Alamofire vapor/vapor onevcat/Kingfisher SwiftyJSON/SwiftyJSON ReactiveX/RxSwift realm/SwiftLint
+  facebook/react-native expo/expo software-mansion/react-native-reanimated flutter/samples iina/iina rxhanson/Rectangle
+  exelban/stats
+vscode-ext: microsoft/vscode-extension-samples microsoft/vscode-eslint prettier/prettier-vscode microsoft/vscode-python
+  gitkraken/vscode-gitlens VSCodeVim/Vim redhat-developer/vscode-yaml golang/vscode-go rust-lang/rust-analyzer
+  vscode-icons/vscode-icons PKief/vscode-material-icon-theme streetsidesoftware/vscode-spell-checker ritwickdey/vscode-live-server
+  dracula/visual-studio-code catppuccin/vscode continuedev/continue cline/cline
