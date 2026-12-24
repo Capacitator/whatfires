@@ -302,6 +302,19 @@ class Hostile(unittest.TestCase):
                 self.assertEqual([f.severity for f in r.findings], ["high"])
         self.assertEqual(rules(scan({"setup.py": "import os\n# %s\nos.system(open(__file__).read().split('# ')[1])\n" % CURL}), "high"), {"setup-py"})
 
+    def test_ways_to_hide_code_in_a_line(self):
+        gap, evil = " " * 200, "eval(atob('eA=='))"
+        for line in ("x = 1;%s%s", "%s%s", "let s = '%s'; %s", "/* don't */%s%s; /* won't */", "* 2%s; %s", "`%s${%s}`"):
+            with self.subTest(line):
+                self.assertEqual(rules(scan({"a.js": "a\n" * 9 + line % (gap, evil)}), "high"), {"hidden-code"})
+
+    def test_alignment_and_data_are_not_hidden_code(self):
+        gap = " " * 120
+        for line in ("    want = 'a link%shttps://x.example/',", "     * @param string $x%sHow to fetch it, see os.path or https://x.example",
+                     "%sreturn importantValue;", "x = 1;%s// see the import notes"):
+            with self.subTest(line):
+                self.assertEqual(rules(scan({"a.js": "a\n" * 9 + line % gap}), "high"), set())
+
     def test_wrong_json_types_do_not_crash(self):
         for name, body in {
             ".vscode/tasks.json": '{"tasks": 5}',

@@ -190,17 +190,29 @@ _RUN_WS = re.compile(r"[ \t]{80,}")
 _TAIL_CODE = re.compile(r"require|eval|exec|child_process|import |https?:|fetch|base64|Function|system|curl|spawn|atob|process\.|os\.|subprocess|__import__")
 
 
+# In a comment or inside a string a gap is mostly alignment, so there a word such as "fetch" or "https:" is not enough.
+_CODE = re.compile(r"\b(?:require|eval|exec\w*|fetch|atob|Function|spawn\w*|system|import)\s*\(|child_process|__import__|process\.|base64")
+_STRING = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|`(?:[^`\\]|\\.)*`")
+_BLOB = re.compile(r"[A-Za-z0-9+/=]{1500,}")
+
+
+def _hides_code(line):
+    m = _RUN_WS.search(line)
+    if not m or not m.start() and m.end() < 150:  # deep indentation
+        return False
+    aligned = line.lstrip().startswith(("*", "//", "#")) or line.startswith(("//", "/*", "#"), m.end()) or any(
+        s.start() < m.start() < s.end() for s in _STRING.finditer(line[:20000]))
+    return bool((_CODE if aligned else _TAIL_CODE).search(line, m.end(), m.end() + 4000))
+
+
 def long_hidden_lines(text: str, blobs: bool = True):
-    """Yield (line_no, why) for lines that hide code far to the right or are huge blobs."""
-    for n, line in enumerate(text.split("\n")[:200000], 1):
-        if len(line) > 150:
-            m = _RUN_WS.search(line)
-            if m and m.start() > 0 and _TAIL_CODE.search(line[m.end(): m.end() + 4000]):
-                yield n, "code hidden after a long run of spaces/tabs (scrolls off screen)"
-                continue
-        if blobs and len(line) > 2000 and not line.lstrip().startswith(("{", "[", "<")):
-            if re.search(r"[A-Za-z0-9+/=]{1500,}", line[:200000]) or line.count("\\x") > 200 or line.count("\\u") > 200:
-                yield n, "huge encoded blob on a single line"
+    """Yield (line number, severity, why) for lines that hide code far to the right or are huge blobs."""
+    for n, line in enumerate(text.split("\n"), 1):
+        if len(line) > 90 and _hides_code(line):
+            yield n, "high", "code hidden after a long run of spaces/tabs (scrolls off screen)"
+        elif blobs and len(line) > 2000 and not line.lstrip().startswith(("{", "[", "<")):
+            if _BLOB.search(line) or line.count("\\x") > 200 or line.count("\\u") > 200:
+                yield n, "medium", "huge encoded blob on a single line"
 
 
 # Control characters, line separators, and bidi controls that make text display in a different order.

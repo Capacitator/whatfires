@@ -222,7 +222,7 @@ class Scanner:
                     body = self.read(target)
                     self._script_reasons[target] = body and [(sv, f"{target}: {w}") for sv, w in
                                                              analyze_text(without_comments(body, target)) + [
-                        ("high", w) for _, w in long_hidden_lines(body, blobs=False)]]
+                        (sv, w) for _, sv, w in long_hidden_lines(body, blobs=False)]]
                 if self._script_reasons[target] is not None:
                     reasons += self._script_reasons[target]
                     notes.append(f"runs {target}")
@@ -771,7 +771,7 @@ class Scanner:
 
     def setup_py(self, rel):
         text = self.read(rel) or ""
-        reasons = analyze_text(without_comments(text, rel)) + [("high", w) for _, w in long_hidden_lines(text, blobs=False)]
+        reasons = analyze_text(without_comments(text, rel)) + [(sv, w) for _, sv, w in long_hidden_lines(text, blobs=False)]
         sev = "info"
         for s, _ in reasons:
             if SEV_RANK[s] > SEV_RANK[sev]:
@@ -871,7 +871,7 @@ class Scanner:
         script is normal, so only things that look like hiding or stealing are reported."""
         text = self.read(rel) or ""
         names = {w for _, w in analyze_text(without_comments(text, rel))}
-        hidden = [w for _, w in long_hidden_lines(text, blobs=False)]
+        hidden = [w for _, _, w in long_hidden_lines(text, blobs=False)]
         net = any(w.startswith("downloads") for w in names)
         why, sev = [], None
         if hidden:
@@ -929,9 +929,9 @@ class Scanner:
         text = self.read(rel, report_large=False)
         if not text or text.count("\n") < 5:  # one-line files are minified, not "appended" payloads
             return
-        for n, why in long_hidden_lines(text):
-            self.add("high" if "spaces" in why else "medium", "build", "hidden-code", why, rel, n, "")
-            break
+        found = sorted(long_hidden_lines(text), key=lambda f: -SEV_RANK[f[1]])  # the worst one, or the first of those
+        for n, sev, why in found[:1]:
+            self.add(sev, "build", "hidden-code", why, rel, n, "")
 
     def ai_text(self, rel):
         text = (self.read(rel) or "").lstrip("\ufeff")
