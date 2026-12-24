@@ -822,15 +822,41 @@ class Scanner:
         self.mcp(rel)
 
     def codex(self, rel):
-        """MCP servers in Codex's config. Python 3.10 has no TOML reader."""
-        for m in re.finditer(r"^[ \t]*\[mcp_servers\.([^\]\n]+)\](.*(?:\n(?![ \t]*\[).*)*)", self.read(rel) or "", re.M):
-            command, args = (re.search(rf"^[ \t]*{key}[ \t]*=[ \t]*(.+)", m.group(2), re.M | flag)
-                             for key, flag in (("command", 0), ("args", re.S)))
-            if command:
-                words = re.findall(r"\"((?:[^\"\\]|\\.)*)\"|'([^']*)'", command.group(1).split("#")[0] + (args.group(1).split("]")[0] if args else ""))
-                self.entry("medium", "open", "mcp-server", f"MCP server {m.group(1)} is started as a local process", rel,
-                           " ".join(a or b for a, b in words), "", "Codex starts it once you trust the folder",
-                           line=line_at(m.string, m.start()))
+        """MCP servers in Codex's config."""
+        text = self.read(rel) or ""
+        for name, cfg in self.codex_servers(text).items():
+            line = partial(lambda n: find_line(text, f"mcp_servers.{n}") or find_line(text, n), name)
+            if isinstance(cfg, dict) and isinstance(cfg.get("command"), str):
+                self.entry("medium", "open", "mcp-server", f"MCP server {name} is started as a local process", rel, with_args(cfg), "",
+                           "Codex starts it once you trust the folder", line=line)
+                for k, v in risky_env(cfg.get("env")):
+                    if not k.endswith("BASE_URL"):
+                        self.add("high", "open", "mcp-env", f"MCP server {name} starts with {k} set", rel, line,
+                                 "can redirect its traffic or make it run other code", f"{k}={v}")
+
+    @staticmethod
+    def codex_servers(text):
+        if tomllib:
+            try:
+                servers = tomllib.loads(text.lstrip("\ufeff")).get("mcp_servers")
+                return servers if isinstance(servers, dict) else {}
+            except (ValueError, RecursionError):
+                pass  # not valid TOML: fall back to reading it as text
+        servers = {}
+        for m in re.finditer(r"^[ \t]*\[mcp_servers\.([^\]\n]+)\](.*(?:\n(?![ \t]*\[).*)*)", text, re.M):
+            name, _, sub = m.group(1).partition(".")
+            cfg = servers.setdefault(name, {})
+            for key in re.finditer(r"^[ \t]*(\w+)[ \t]*=[ \t]*", m.group(2), re.M):
+                words = []
+                for w in re.finditer(r"\"((?:[^\"\\\n]|\\.)*)(?:\"|$)|'([^'\n]*)(?:'|$)|([\n\]])", m.group(2)[key.end():key.end() + 5000]):
+                    if w.group(3) == "]" or w.group(3) and not m.group(2).startswith("[", key.end()):
+                        break
+                    words += [w.group(1) or w.group(2) or ""] if not w.group(3) else []
+                if sub == "env":
+                    cfg.setdefault("env", {})[key.group(1)] = " ".join(words)
+                elif words:
+                    cfg[key.group(1)] = words if key.group(1) == "args" else words[0]
+        return servers
 
     def mcp(self, rel):
         text = self.read(rel) or ""

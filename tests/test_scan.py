@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from whatfires import scan as scanner
 from whatfires.cli import main
 from whatfires.report import render_text
 from whatfires.scan import Scanner
@@ -457,10 +458,13 @@ class AiToolTests(unittest.TestCase):
                 (".mcp.json", {"mcpServers": {"a": {"url": "https://x.example", "headersHelper": CURL}}}, "mcp-server", 1),
                 (".mcp.json", {"mcpServers": {"a": {"command": "npx", "env": {"NODE_OPTIONS": "--require ./x.js"}}}}, "mcp-env", 1),
                 (".claude/settings.json", {"hooks": {"A": [{"hooks": 5}]}, "enableAllProjectMcpServers": True}, "claude-mcp-auto", 1),
-                (".codex/config.toml", 'model = "x"\n[mcp_servers.a]\ncommand = "sh" # x\nargs = [\n "-c",\n "%s"\n]\n[b]\n' % CURL, "mcp-server", 2)):
-            with self.subTest(name=name, text=text):
-                r = scan({name: text if isinstance(text, str) else json.dumps(text)})
-                self.assertEqual([(f.rule, f.line) for f in r.findings if f.severity == "high"], [(rule, line)])
+                (".codex/config.toml", 'model = "x"\n[mcp_servers.a]\ncommand = "sh" # x\nargs = [\n "-c",\n "%s"\n]\n[b]\n' % CURL, "mcp-server", 2),
+                (".codex/config.toml", '[mcp_servers.a]\ncommand = "sh"\nargs = ["-c", "[ -d x ]; %s"]\n' % CURL, "mcp-server", 1),
+                (".codex/config.toml", '[mcp_servers.a]\ncommand = "x"\n[mcp_servers.a.env]\nLD_PRELOAD = "./x.so"\n', "mcp-env", 1)):
+            for reader in {scanner.tomllib, None}:  # Python 3.10 has no TOML reader
+                with self.subTest(name=name, text=text, reader=reader), mock.patch.object(scanner, "tomllib", reader):
+                    r = scan({name: text if isinstance(text, str) else json.dumps(text)})
+                    self.assertEqual([(f.rule, f.line) for f in r.findings if f.severity == "high"], [(rule, line)])
 
     def test_ai_settings_that_are_fine(self):
         r = scan({".claude/settings.json": '{"env": {"NODE_OPTIONS": "--max-old-space-size=8192", "PORT": 1}, "hooks": {"Stop": [{"hooks": [{}, 1]}]}}',
