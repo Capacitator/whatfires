@@ -645,7 +645,7 @@ class OtherTests(unittest.TestCase):
         symlink("g", os.path.join(root, ".git"))
         self.assertEqual(rules(Scanner(root).run(), "high"), {"git-config-exec"})
         root = make({"g": bad, ".git/HEAD": ""})
-        symlink("../g", os.path.join(root, ".git", "config"))
+        symlink(os.path.join("..", "g"), os.path.join(root, ".git", "config"))
         self.assertEqual(rules(Scanner(root).run()), {"git-config-exec", "symlink"})
 
     def test_harmless_git_config_is_quiet(self):
