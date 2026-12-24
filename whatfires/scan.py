@@ -407,6 +407,7 @@ class Scanner:
                      f"only the first {self.max_files} files were looked at (dot-folders first). Do not treat the result as clean")
         self.report.files_seen = len(files)
         rels = [self.rel(p) for p in files]
+        self._files = set(rels)
 
         for rel in rels:
             try:
@@ -673,9 +674,12 @@ class Scanner:
                 for dep, spec in deps.items():
                     if not isinstance(spec, str) or not NOT_REGISTRY.match(spec) or spec.startswith("https://registry.npmjs.org/"):
                         continue
-                    if self.is_own_folder(rel, spec):  # a package.json of its own, which is looked at too
-                        self.add("info", "install", "npm-nonregistry-dep", f'dependency "{dep}" is a folder of this repo', rel,
+                    package = self.own_folder(rel, spec)
+                    if package is not None:
+                        self.add("info", "install", "npm-nonregistry-dep",
+                                 f'dependency "{dep}" is a folder of this repo' + ("" if package else " that is not here or has no package.json"), rel,
                                  partial(find_line, text, f'"{dep}"'), "its scripts run when you install", f"{dep}: {spec}")
+                        self.hidden_package(package)
                     else:
                         self.add("medium", "install", "npm-nonregistry-dep",
                                  f'dependency "{dep}" is not from the npm registry', rel,
@@ -686,12 +690,24 @@ class Scanner:
         for pattern in dict.fromkeys(p for p in spaces if isinstance(p, str)) if isinstance(spaces, list) else []:
             self.hidden_workspace(rel, pattern)
 
-    def is_own_folder(self, rel, spec):
+    def own_folder(self, rel, spec):
+        """The package.json of a dependency that is a folder of this repo, "" if there is none, None if it is something else."""
         m = re.match(r"(?:file:|link:)?(\.{1,2}(?:/.*)?|(?<=:)[^/~].*)$", spec)
-        if not m or spec.endswith((".tgz", ".tar", ".gz")):
-            return False
-        path = os.path.normpath(os.path.join(os.path.dirname(rel), m.group(1))).replace(os.sep, "/")
-        return not path.startswith("..") and not SKIP_DIRS & set(path.split("/"))
+        if not m or re.search(r"^\\\\|^[a-z]:|\.(?:tgz|tar|gz)$", m.group(1), re.I):  # npm reads ".TGZ" as an archive too
+            return None
+        name = m.group(1).replace("\\", "/")
+        path = os.path.normpath(os.path.join(self.root, os.path.dirname(rel), name))
+        try:
+            self.rel(Path(path)), self.rel(Path(path).resolve())
+        except (ValueError, OSError, RuntimeError):
+            return None
+        return self.repo_file(path, "package.json") or (None if os.path.isfile(path) else "")
+
+    def hidden_package(self, package):
+        """Look at a package.json that is not looked at anyway, because its folder is skipped."""
+        if package and package not in self._files and package not in self._workspaces:
+            self._workspaces.add(package)
+            self.package_json(package)
 
     def hidden_workspace(self, rel, pattern):
         """npm also runs the install scripts of a workspace in a folder that is skipped, such as vendor/ or build/."""
@@ -704,10 +720,7 @@ class Scanner:
         except (OSError, ValueError):
             found = [last]
         for name in found:
-            package = self.repo_file(home, name + "/package.json")
-            if package and package not in self._workspaces:
-                self._workspaces.add(package)
-                self.package_json(package)
+            self.hidden_package(self.repo_file(home, name + "/package.json"))
 
     def npmrc(self, rel):
         text = (self.read(rel) or "").removeprefix("\ufeff")
