@@ -10,9 +10,12 @@ Te han enviado una «prueba de programación» de un reclutador, o has clonado u
 *Confiar* en VS Code, ejecutar `npm install` o iniciar un agente de programación con IA en la carpeta, ejecuta:
 
 ```bash
-pipx install git+https://github.com/Capacitator/whatfires    # or just run it from a checkout:
-whatfires .                       # python3 -m whatfires /path/to/repo
+pipx install git+https://github.com/Capacitator/whatfires
+whatfires .
 ```
+
+Desde un clon, sin instalar: `python3 /path/to/whatfires/whatfires some-folder`. No uses `python3 -m whatfires` dentro de una
+carpeta en la que no confías: con `-m`, Python mismo busca antes en esa carpeta módulos como `types.py`, y los ejecuta.
 
 Enumera cada lugar de la carpeta que puede ejecutar código, **agrupado por cuándo se activa**: cuando
 *abres* la carpeta, cuando *instalas* dependencias, cuando *compilas/pruebas*, cuando haces *commit*.
@@ -101,10 +104,11 @@ Si tienes una muestra segura o un informe con contenidos de archivos, un issue o
 ## Úsalo antes de confiar en una carpeta
 
 ```bash
-git clone https://example.com/some/repo.git     # cloning alone does not run the repo's code
-python3 /path/to/whatfires/ repo                 # read the report first
-code repo                                       # only then open it in an editor
+git clone https://example.com/some/repo.git
+whatfires repo
 ```
+
+Clonar por sí solo no ejecuta el código del repositorio. Lee primero el informe y solo después abre la carpeta en un editor.
 
 Como comprobación previa en CI para tu propio repositorio: `whatfires . --fail-on high` (alrededor de una cuarta parte de la muestra anterior tiene al menos un medium, así que empieza con high).
 

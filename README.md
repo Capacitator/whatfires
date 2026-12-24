@@ -10,9 +10,12 @@ You got a "coding test" from a recruiter, or you cloned a project from a tutoria
 *Trust* in VS Code, run `npm install`, or start an AI coding agent in the folder, run:
 
 ```bash
-pipx install git+https://github.com/Capacitator/whatfires    # or just run it from a checkout:
-whatfires .                       # python3 -m whatfires /path/to/repo
+pipx install git+https://github.com/Capacitator/whatfires
+whatfires .
 ```
+
+From a clone, without installing: `python3 /path/to/whatfires/whatfires some-folder`. Do not use `python3 -m whatfires` inside a
+folder you don't trust: with `-m`, Python itself looks for modules such as `types.py` in that folder first, and runs them.
 
 It lists every place in the folder that can execute code, **grouped by when it fires**: when you
 *open* the folder, when you *install* dependencies, when you *build/test*, when you *commit*.
@@ -101,10 +104,11 @@ If you have a safe sample or a report with file contents, an issue or PR is very
 ## Use it before you trust a folder
 
 ```bash
-git clone https://example.com/some/repo.git     # cloning alone does not run the repo's code
-python3 /path/to/whatfires/ repo                 # read the report first
-code repo                                       # only then open it in an editor
+git clone https://example.com/some/repo.git
+whatfires repo
 ```
+
+Cloning alone does not run the repo's code. Read the report first, and only then open the folder in an editor.
 
 As a pre-flight in CI for your own repo: `whatfires . --fail-on high` (about a quarter of the sample above has at least one medium, so start with high).
 
