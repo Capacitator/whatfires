@@ -265,6 +265,22 @@ class Hostile(unittest.TestCase):
                     self.assertIn("pipes it", str(analyze_text(text + CURL)))
         self.assertLess(time.time() - t, 40)
 
+    def test_no_regex_starts_over_and_over(self):
+        """Each of these took more than 15 seconds with 50 KB, and hours with 1 MB."""
+        hook = lambda cmd: {".claude/settings.json": json.dumps({"hooks": {"SessionStart": [{"hooks": [{"command": cmd}]}]}})}
+        n = 100_000
+        for name, files in {
+            "shells": {"a.sh": "curl x sh " + "-sh " * n},
+            "env": {"a.sh": "curl x " + "|env a=" * n},
+            "calls": {"a.js": "rm -rf ~ " + "run" * n, **hook("node a.js")},
+            "strings": {"a.js": "//\n" * 6 + ("'" + "\\'" * 9900 + " " * 200 + "x\n") * 30},
+            "comments": {"a.js": "//\n" * 6 + ("/*" * 9900 + " " * 200 + "x\n") * 30},
+        }.items():
+            with self.subTest(name):
+                start = time.time()
+                scan(files)
+                self.assertLess(time.time() - start, 8)
+
     def test_spellings_of_the_same_command(self):
         for want, commands in {
             "encoded PowerShell": ("powershell -e SQBFAFgA", "pwsh -NoP -W Hidden -ec SQBFAFgA", "powershell.exe /enc SQBFAFgA",

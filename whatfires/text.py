@@ -101,18 +101,19 @@ _THROWAWAY = (
 )
 
 # what can stand between "|" and the interpreter: sudo -E, env A=1, /bin/
-_VIA = r"(?:(?:sudo|env|exec|nohup)\s+(?:-u\s+root\s+|-[\w-]+\s+|\w+=\S*\s+)*)*(?:/[\w./-]*/)?"
+_VIA = r"(?:(?:sudo|env|exec|nohup)\s+(?:-u\s+root\s+|-[\w-]+\s+|\w+=[^\s|;&]*\s+)*)*(?:/[\w./-]*/)?"
 _SUBST = r"['\"]?(?:\$\(|`)\s*(?:curl|wget)\b"
 
 _FETCH = ("curl", "wget", "iwr", "invoke-webrequest", "irm", "fetch")
 
 # (words, regex, severity, reason). Evaluated on each line of a command or a whole script file, if the text has one of the
 # words. Two regexes: the second one must match somewhere after the first match of the first one. As one regex with
-# "[^\n]*" between them, a long line full of "curl |" would take the square of its length.
+# "[^\n]*" between them, a long line full of "curl |" would take the square of its length. For the same reason no regex
+# here may run on over the place where its next match can start: 25 KB of "sh -sh -sh" took 4 seconds.
 COMMAND_RULES = [
     (_FETCH, (rf"\b(?:{'|'.join(_FETCH)})\b", rf"\|\s*{_VIA}(?:{_SHELLS})\b"),
      "high", "downloads from the network and pipes it straight into an interpreter"),
-    (("curl", "wget"), rf"(?:\b(?:ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|\beval)\s+(?:-\w+\s+)*{_SUBST}|"
+    (("curl", "wget"), rf"(?:(?<![\w-])(?:ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|\beval)\s+(?:-\w+\s+)*{_SUBST}|"
      r"(?:\b(?:ba|z|da|k)?sh|bash|zsh|source|\.)\s+<\(\s*(?:curl|wget)\b",
      "high", "downloads from the network and runs it through a shell substitution"),
     # -e, -ec, -enc ... -encodedcommand, also with "/" or a long dash, then something that can be the command. Not
@@ -193,7 +194,7 @@ def _in_order(rxs, line):
 
 # "rm -rf /" that is only looked for, as in a hook that keeps an AI agent from running it
 _LOOKS_FOR = re.compile(r"(?:\bgrep\b|[=!]=|=~)[^;&|$`]*")
-_CALLS = re.compile(r"(?i:exec|spawn|system|popen|run|call|check_output|shell|eval)\w*\s*[(`]|\$`|%x|^\s*[`!]")
+_CALLS = re.compile(r"(?i:exec|spawn|system|popen|run|call|check_output|shell|eval)\w{0,20}\s{0,5}[(`]|\$`|%x|^\s*[`!]")
 
 
 def _only_named(line: str, path: str) -> bool:
@@ -229,7 +230,8 @@ _TAIL_CODE = re.compile(r"require|eval|exec|child_process|(?<!@)import |https?:|
 
 # In a comment or inside a string a gap is mostly alignment, so there a word such as "fetch" or "https:" is not enough.
 _CODE = re.compile(r"\b(?:require|eval|exec\w*|fetch|atob|Function|spawn\w*|system|import)\s*\(|child_process|__import__|process\.|base64_decode|b64decode")
-_STRING = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|`(?:[^`\\]|\\.)*`")
+# Strings and comments that end on the same line. One that does not runs on to the end, so that nothing is read twice.
+_STRING = re.compile(r"'(?:[^'\\]|\\.)*('|$)|\"(?:[^\"\\]|\\.)*(\"|$)|`(?:[^`\\]|\\.)*(`|$)|/\*.*?(\*/|$)")
 # Characters that show nothing and can hold data. A worm (GlassWorm, 2025) hid its whole program like this. The flag of
 # England has six of them in a row, and some websites mark translated texts with 20 to 50 zero-width ones.
 SHOWS_NOTHING = re.compile("[\ufe00-\ufe0f\U000e0000-\U000e01ef]{8,}|[\u200b-\u200d\u2060-\u2064\u3164\uffa0]{16,}")
@@ -242,7 +244,7 @@ def _hides_code(line):
     if not m or not m.start() and m.end() < 150:  # deep indentation
         return False
     aligned = line.lstrip().startswith(("*", "//", "#")) or line.startswith(("//", "/*", "#"), m.end()) or any(
-        s.start() < m.start() < s.end() for s in _STRING.finditer(line[:20000]))
+        s.start() < m.start() < s.end() and any(s.groups()) for s in _STRING.finditer(line[:20000]))
     return bool((_CODE if aligned else _TAIL_CODE).search(line, m.end(), m.end() + 4000))
 
 
