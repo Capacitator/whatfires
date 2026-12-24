@@ -35,7 +35,7 @@ CONFIG_NAMES = re.compile(
 
 # A package.json dependency that npm does not take from the registry. "user/repo" is short for GitHub.
 NOT_REGISTRY = re.compile(r"git\+|git://|https?://|ssh://|[\w.-]+@[\w.-]+:|(?:github|gitlab|bitbucket|gist|file|link):|"
-                          r"\.{0,2}/|~/|[\w.-]+/[\w.-]+(?:#|$)", re.I)
+                          r"\.{0,2}/|~/|[\w.-]+/[\w.-]+(?:#|$)|[^:]+\.(?:tgz|tar|tar\.gz)$", re.I)
 
 PYPI = ("pypi.org", "pypi.python.org")
 # Both spellings of a dependency from a URL: "git+https://..." and "name[extra] @ https://...". Not file: ones, which
@@ -547,7 +547,7 @@ class Scanner:
                            rel, cmd, text)
             elif name in RUN_HOOKS and self.reasons_for(cmd, rel)[0]:
                 self.entry("info", "build", "npm-script", f'npm script "{name}"', rel, cmd, text)
-        for sect in ("dependencies", "devDependencies", "optionalDependencies"):
+        for sect in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
             deps = data.get(sect)
             if isinstance(deps, dict):
                 for dep, spec in deps.items():
@@ -557,8 +557,9 @@ class Scanner:
                                  find_line(text, f'"{dep}"'), "installed straight from a URL or path; its install scripts also run", f"{dep}: {spec}")
 
     def npmrc(self, rel):
-        text = self.read(rel) or ""
+        text = (self.read(rel) or "").removeprefix("\ufeff")
         for n, line in enumerate(text.splitlines(), 1):
+            line = re.sub(r"^\s*(['\"])(.*?)\1\s*=", r"\2=", line)  # npm also accepts "registry"=x
             m = re.match(r"\s*(@[\w-]+:)?registry\s*=\s*(.+)", line)
             if m and host(m.group(2)) not in ("registry.npmjs.org", "registry.yarnpkg.com"):
                 self.add("medium", "install", "npmrc-registry", "npm registry is overridden", rel, n,

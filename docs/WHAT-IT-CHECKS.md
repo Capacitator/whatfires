@@ -11,7 +11,7 @@ File names are matched without looking at upper/lower case: on macOS and Windows
 | `.vscode/tasks.json` other tasks | build | only if the command itself looks risky |
 | `.vscode/settings.json`, `*.code-workspace` | open | high: Workspace Trust off, automatic tasks on, `*Path`/`executablePath` pointing inside the repo; medium: custom automation terminal |
 | `package.json` `preinstall/install/postinstall/prepare`, `dependencies` (npm), `pnpm:devPreinstall` | install | info; escalated by what the command (and the script file it runs) does |
-| `package.json` git/URL/file dependencies, also `user/repo` (GitHub) | install | medium |
+| `package.json` git/URL/file dependencies, also `user/repo` (GitHub) and `peerDependencies` | install | medium |
 | `package.json` start/dev/build/test | build | only if risky |
 | `.npmrc` custom registry or exec-style options | install | medium |
 | `.yarnrc.yml` `yarnPath` | install | info for `.yarn/releases/yarn-*`, high otherwise |

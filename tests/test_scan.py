@@ -276,10 +276,12 @@ class NpmTests(unittest.TestCase):
         self.assertEqual([f.title for f in r.findings], ['dependency "a" is not from the npm registry'])
 
     def test_every_spelling_of_a_dependency_from_elsewhere(self):
-        for spec in ("x/y", "x/y#main", "gitlab:x/y", "bitbucket:x/y", "gist:1a2b", "git@github.com:x/y.git", "../y",
+        for spec in ("x/y", "x/y#main", "gitlab:x/y", "bitbucket:x/y", "gist:1a2b", "git@github.com:x/y.git", "../y", "y.tgz",
                      "git+ssh://git@github.com/x/y"):
             with self.subTest(spec):
                 self.assertEqual(rules(scan({"package.json": json.dumps({"dependencies": {"a": spec}})})),
+                                 {"npm-nonregistry-dep"})
+                self.assertEqual(rules(scan({"package.json": json.dumps({"peerDependencies": {"a": spec}})})),
                                  {"npm-nonregistry-dep"})
         for spec in ("^1.0.0", ">=1 <2 || 3", "latest", "*", "", "npm:y@1", "npm:@x/y@1", "workspace:*"):
             with self.subTest(spec):
@@ -298,6 +300,11 @@ class NpmTests(unittest.TestCase):
                 self.assertIn("npmrc-registry", rules(scan({".npmrc": f"registry={url}\n"})))
         self.assertIn("pip-index", rules(scan({"Pipfile": '[[source]]\nurl = "https://pypi.org.evil.example/simple"\n'})))
         self.assertEqual(scan({"Pipfile": '[[source]]\nurl = "https://pypi.org/simple"\n'}).findings, [])
+
+    def test_npmrc_quoted_key_and_byte_order_mark(self):
+        for text in ('"registry"=https://evil.example/\n', "'@x:registry' = https://evil.example/\n", "\ufeffregistry=https://evil.example/\n"):
+            with self.subTest(text):
+                self.assertEqual(rules(scan({".npmrc": text})), {"npmrc-registry"})
 
     def test_custom_registry(self):
         r = scan({".npmrc": "registry=https://evil.example/\n"})
