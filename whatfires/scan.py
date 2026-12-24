@@ -115,6 +115,7 @@ class Scanner:
         self.use_ignore_file = use_ignore_file
         self.report = Report(root=safe(self.root))
         self._text_cache: dict = {}
+        self._npm_scripts: dict = {}
         self._links: dict = {}  # rel path of a symlink -> the regular file inside the root it points to
 
     # ----- plumbing --------------------------------------------------------
@@ -236,20 +237,8 @@ class Scanner:
         for cand in cands:
             if cand.startswith(("-", "/", "~", "http")):
                 continue
-            hit = None
-            for start in starts:
-                for suf in ("", ".js", ".cjs", ".mjs", ".ts", ".py", ".sh", "/index.js"):
-                    try:
-                        q = (start / (cand + suf)).resolve()
-                        q.relative_to(self.root)
-                        found = q.is_file()  # raises on e.g. a 300-character name
-                    except (ValueError, OSError, RuntimeError):
-                        continue
-                    if found:
-                        hit = self.rel(q)
-                        break
-                if hit:
-                    break
+            hit = next((hit for start in starts for suf in ("", ".js", ".cjs", ".mjs", ".ts", ".py", ".sh", "/index.js")
+                        for hit in [self.repo_file(start, cand + suf)] if hit), None)
             if hit and hit not in out:
                 out.append(hit)
         if depth < 2:
@@ -257,13 +246,33 @@ class Scanner:
                 name = m.group(1)
                 own = [self.root / from_path] if from_path.lower().endswith("package.json") else []
                 for pj in (*own, base / "package.json", self.root / "package.json"):
-                    body = self.read(self.rel(pj)) if pj.is_file() and not pj.is_symlink() else None
-                    data = load_jsonc(body) if body else None
-                    sc = data.get("scripts") if isinstance(data, dict) else None
-                    if isinstance(sc, dict) and isinstance(sc.get(name), str):
+                    sc = self.npm_scripts(pj)
+                    if isinstance(sc.get(name), str):
                         out.append("npm:" + sc[name])
                         break
         return out
+
+    def repo_file(self, start, name):
+        """Relative path of the regular file `name` in folder `start`, if it is inside the root."""
+        path = os.path.join(start, name)
+        if self.other_computer(path):
+            return None
+        try:
+            return self.rel(Path(path).resolve()) if os.path.isfile(path) else None
+        except (ValueError, OSError, RuntimeError):
+            return None
+
+    def other_computer(self, path):
+        """Even looking at "\\\\server\\share\\x.js" makes Windows log in to that server. Also true for other drives."""
+        return os.path.splitdrive(path)[0].lower() != os.path.splitdrive(self.root)[0].lower()
+
+    def npm_scripts(self, pj):
+        if pj not in self._npm_scripts:
+            body = self.read(self.rel(pj)) if pj.is_file() and not pj.is_symlink() else None
+            data = load_jsonc(body) if body else None
+            scripts = data.get("scripts") if isinstance(data, dict) else None
+            self._npm_scripts[pj] = scripts if isinstance(scripts, dict) else {}
+        return self._npm_scripts[pj]
 
     def run(self) -> Report:
         if not self.root.is_dir():
@@ -928,6 +937,8 @@ class Scanner:
                 self.add("high", "shell", "git-config-include", f"{label} pulls in another config file", label, n,
                          "a normal clone never has this; the other file can set anything, also programs to run", shown)
                 try:
+                    if self.other_computer(gitdir / val):
+                        continue
                     inc = (gitdir / val).resolve()
                     inc.relative_to(self.root)
                     if depth < 3 and stat.S_ISREG(os.lstat(inc).st_mode) and inc.stat().st_size < MAX_READ:
@@ -965,6 +976,8 @@ class Scanner:
             if git.is_symlink() or git.is_file():  # `gitdir: x`, as in a worktree or a submodule
                 m = None if git.is_symlink() else re.match(r"gitdir:\s*(.+)", self.read(shown, report_large=False) or "")
                 try:
+                    if m and self.other_computer(git.parent / m.group(1).strip()):
+                        raise ValueError
                     git = (git.parent / m.group(1).strip() if m else git).resolve()
                     self.rel(git)
                 except (ValueError, OSError, RuntimeError):

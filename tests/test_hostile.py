@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import ntpath
 import os
 import subprocess
 import sys
@@ -196,6 +197,25 @@ class Hostile(unittest.TestCase):
         r = scan({".cursor/hooks.json": json.dumps({"hooks": {"stop": [{"command": "x%d" % i} for i in range(10000)]}}, indent=0)})
         self.assertEqual((len(r.findings), max(f.line for f in r.findings)), (10000, 30002))
         self.assertLess(time.time() - t, 30)
+
+    def test_no_other_computer_is_asked(self):
+        s = Scanner(make({}))
+        for name in ("\\\\host\\share\\x.js", "//host/share/x.js", "D:\\x.js", "x.js"):
+            with self.subTest(name), mock.patch("os.path", ntpath), mock.patch("ntpath.isfile") as looked:
+                s.root = "C:\\repo"
+                s.repo_file("C:\\repo\\a", name)
+                self.assertEqual(looked.called, name == "x.js")
+
+    def test_git_config_cannot_name_another_computer(self):
+        for files in ({".git/config": "[include]\n\tpath = //host/share/x\n"}, {".git": "gitdir: //host/share/x\n"}):
+            with self.subTest(files), mock.patch.object(Scanner, "other_computer", lambda self, p: "host" in str(p)):
+                real = Path.resolve
+
+                def resolve(path, *args, **kw):
+                    self.assertNotIn("host", str(path))
+                    return real(path, *args, **kw)
+                with mock.patch.object(Path, "resolve", resolve):
+                    scan(files)
 
     def test_wrong_json_types_do_not_crash(self):
         for name, body in {
