@@ -33,7 +33,7 @@ RUN_HOOKS = ("prestart", "start", "poststart", "predev", "dev", "prebuild", "bui
 CONFIG_NAMES = re.compile(
     r"^(?:(?:webpack|rollup|jest|babel|tailwind|karma|esbuild|gulpfile|gruntfile)[\w.-]*|"
     r"(?:next|vite|postcss|eslint|prettier|nuxt|svelte|astro|craco|metro|vue|cypress|playwright|vitest|tsup|truffle|hardhat|rspack)"
-    r"[\w.-]*config[\w.-]*)(?<!\.d)(?<!\.test)(?<!\.spec)\.(?:c|m)?[jt]s$|"
+    r"[\w.-]*config[\w.-]*)(?<!\.d)\.(?:c|m)?[jt]s$|"
     r"^(?:\.eslintrc|\.prettierrc|\.babelrc)\.(?:c|m)?js$", re.I)
 
 # A package.json dependency that npm does not take from the registry. "user/repo" is short for GitHub.
@@ -1016,7 +1016,7 @@ class Scanner:
                 "evaluates a string as code" in names:
             why, sev = ["decodes base64 data and evaluates it as code"], "high"
         elif "reads credential, browser or crypto-wallet locations" in names and net \
-                and rule not in ("makefile",) and "installs" not in title:
+                and rule not in ("makefile",) and "installs" not in title and not re.search(r"\.(?:test|spec)\.", rel):
             why, sev = ["reads credential or wallet locations and talks to the network"], "medium"
         if sev:
             self.add(sev, when, rule, f"{title} looks risky", rel, 0, "; ".join(why))
@@ -1091,7 +1091,7 @@ class Scanner:
         if head.startswith(b"version https://git-lfs.github.com/spec"):
             return  # Git LFS pointer file, not a disguised payload
         printable = sum(1 for b in head if 32 <= b < 127 or b in (9, 10, 13))
-        if len(head) < 64 and not re.search(rb"[(;={]|\bimport\b", head):
+        if len(head) < 64 and not re.search(rb"[(;={|<`$&]|\b(?:import|curl|wget|https?)\b", head):
             return  # an empty file or a placeholder, no room for a payload
         in_tests = bool(re.search(r"(?:^|/)(?:(?:[\w-]+-)?tests?|specs?|fixtures?|testdata|__\w+__)/", rel.lower()))
         if printable / len(head) >= 0.95:
