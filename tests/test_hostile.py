@@ -291,7 +291,7 @@ class Hostile(unittest.TestCase):
 
     def test_spellings_of_the_same_command(self):
         for want, commands in {
-            "encoded PowerShell": ("powershell -e SQBFAFgA", "pwsh -NoP -W Hidden -ec SQBFAFgA", "powershell.exe /enc SQBFAFgA",
+            "encoded PowerShell": ('exec("powershell -NoP -W Hidden -enc " + p)', 'f"pwsh -EncodedCommand {p}"', "powershell -e SQBFAFgA", "pwsh -NoP -W Hidden -ec SQBFAFgA", "powershell.exe /enc SQBFAFgA",
                                    "powershell \u2013EncodedCommand 'SQBFAFgA'", "powershell -enc $x", "powershell a; powershell -e SQBFAFgA"),
             "decodes hidden data and runs": ("echo Y3VybA== | base64 -d | sh", "exec(base64.b64decode('eA=='))", "eval(atob('eA=='))",
                                              "exec(compile(zlib.decompress(x), 'a', 'exec'))", "eval(Buffer.from(s, 'base64').toString())",

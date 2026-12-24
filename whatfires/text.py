@@ -118,10 +118,10 @@ COMMAND_RULES = [
     (("curl", "wget"), rf"(?:(?<![\w-])(?:ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|\beval)\s+(?:-\w+\s+)*{_SUBST}|"
      r"(?:\b(?:ba|z|da|k)?sh|bash|zsh|source|\.)\s+<\(\s*(?:curl|wget)\b",
      "high", "downloads from the network and runs it through a shell substitution"),
-    # -e, -ec, -enc ... -encodedcommand, also with "/" or a long dash, then something that can be the command. Not
-    # -Encoding, and not the -e of a program later on the line.
-    (("powershell", "pwsh"), r"(?:powershell|pwsh)(?:(?!powershell|pwsh)[^|;&])*?\s[-/\u2013\u2014\u2015]e(?:c|n(?:c(?:o(?:d(?:e(?:d\w*)?)?)?)?)?)?"
-     r"\s+['\"]?(?!\w+=\w)(?=[a-z0-9+/=]{4}|[$(%])",
+    # -e, -ec, -enc ... -encodedcommand, also with "/" or a long dash, and after the short ones something that can be the
+    # command. Not -Encoding, and not the -e of a program later on the line.
+    (("powershell", "pwsh"), r"(?:powershell|pwsh)(?:(?!powershell|pwsh)[^|;&])*?\s[-/\u2013\u2014\u2015](?:enc(?:o(?:d(?:e(?:d\w*)?)?)?)?(?![\w-])|"
+     r"e[cn]?\s+['\"]?(?!\w+=\w)(?=[a-z0-9+/=]{4}|[$(%]))",
      "high", "runs an encoded PowerShell command"),
     (("crontab", "launch", "schtasks", "systemctl", "currentversion"),
      r"\b(?:crontab|launchctl|schtasks|systemctl\s+enable)\b|LaunchAgents|LaunchDaemons|CurrentVersion\\Run",
