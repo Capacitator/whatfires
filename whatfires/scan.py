@@ -135,10 +135,21 @@ class Scanner:
                 elif report_large:
                     self.add("medium", "open", "too-large", "file is too large to inspect", rel, 0,
                              f"{st.st_size:,} bytes; a huge file in an auto-run place can hide a payload. Read it by hand")
-        except OSError:
-            text = None
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            self.unreadable(rel, exc)
         self._text_cache[rel] = text
         return text
+
+    def unreadable(self, rel, exc):
+        """What we cannot open can still run, e.g. for another user, so do not keep quiet about it."""
+        self.add("medium", "open", "unreadable", "could not be opened, so it was not checked", rel, 0,
+                 f"{exc.strerror or type(exc).__name__}; the result is incomplete")
+
+    def folder_unreadable(self, exc):
+        rel = os.path.relpath(exc.filename, self.root) if exc.filename else "."
+        self.unreadable(rel.replace(os.sep, "/")[:300], exc)
 
     def link_target(self, p: Path):
         """The regular file inside the root that symlink p ends at, or None."""
@@ -251,14 +262,14 @@ class Scanner:
         SYMLINK_NAMES = (".vscode", ".claude", ".cursor", ".devcontainer", ".husky", ".gemini", ".mcp.json",
                          "tasks.json", "settings.json", "package.json", ".npmrc", ".envrc", "setup.py", "agents.md", "claude.md")  # lower case
         truncated = False
-        for dirpath, dirnames, filenames in os.walk(self.root, followlinks=False):
+        for dirpath, dirnames, filenames in os.walk(self.root, onerror=self.folder_unreadable, followlinks=False):
             # dot-folders first: that is where editors and AI tools keep auto-run config
             dirnames[:] = sorted((d for d in dirnames if d not in SKIP_DIRS), key=lambda d: (not d.startswith("."), d))
             if "HEAD" in filenames and "config" in filenames and {"objects", "refs"} <= set(dirnames):
                 self._bare.append(Path(dirpath))
             for d in list(dirnames):
                 dp = Path(dirpath) / d
-                if dp.is_symlink():
+                if os.path.islink(dp):  # Path.is_symlink() raises when a path is too long
                     dirnames.remove(d)
                     if d.lower() in SYMLINK_NAMES:
                         self.add("medium", "open", "symlink", f"{d} is a symlink", self.rel(dp), 0,

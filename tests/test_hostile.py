@@ -9,6 +9,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from whatfires.cli import main
 from whatfires.report import render_json, render_markdown, render_text
@@ -142,6 +143,39 @@ class Hostile(unittest.TestCase):
 
     def test_unreadable_git_folder_does_not_lose_the_report(self):
         self.assertIn("direnv", rules(scan({".git": "gitdir: " + "a" * 300, ".envrc": "x"})))
+
+    @unittest.skipUnless(hasattr(os, "geteuid"), "needs POSIX permissions")
+    def test_what_cannot_be_opened_is_reported(self):
+        for name in (".vscode", "package.json", "src/a.js"):
+            with self.subTest(name):
+                d = make({".vscode/tasks.json": "{}", "package.json": "{}", "src/a.js": "a\n" * 9})
+                real_open, real_scandir, bad = io.open, os.scandir, os.path.join(os.path.realpath(d), *name.split("/"))
+
+                def refuse(real):  # not chmod: the tests can run as root, who may read everything
+                    def opened(path, *args, **kw):
+                        if str(path) == bad:
+                            raise PermissionError(13, "Permission denied", bad)
+                        return real(path, *args, **kw)
+                    return opened
+                with mock.patch("io.open", refuse(real_open)), mock.patch("os.scandir", refuse(real_scandir)):
+                    r = Scanner(d).run()
+                self.assertIn("unreadable", rules(r, "medium"))
+                self.assertEqual([f.path for f in r.findings if f.rule == "unreadable"], [name])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux allows folders deeper than its longest path")
+    def test_path_longer_than_the_system_allows(self):
+        d = make({"package.json": '{"scripts":{"postinstall":"%s"}}' % CURL})
+        here = os.getcwd()
+        try:
+            os.chdir(d)
+            for _ in range(20):
+                os.mkdir("d" * 250)
+                os.chdir("d" * 250)
+        finally:
+            os.chdir(here)
+        self.addCleanup(subprocess.run, ["rm", "-rf", d])
+        r = Scanner(d).run()
+        self.assertTrue({"npm-lifecycle", "unreadable"} <= rules(r))
 
     def test_blank_lines_and_spaces_are_fast(self):
         t = time.process_time()
