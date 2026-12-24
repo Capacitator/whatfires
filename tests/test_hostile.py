@@ -353,6 +353,10 @@ class Hostile(unittest.TestCase):
         self.assertEqual(rules(scan({"vite.config.dev.ts": "exec(atob(''))"}), "high"), {"toolconfig"})
         r = scan({".cargo/config.toml": '[target.x]\nlinker = "clang"\n', "b/.cargo/config.toml": '[target.x]\nlinker = "./x.sh"\n'})
         self.assertEqual({(f.path, f.severity) for f in r.findings}, {(".cargo/config.toml", "info"), ("b/.cargo/config.toml", "medium")})
+        for path, want in (("../.yarn/releases/yarn-4.1.0.cjs", "info"), ("../x/.yarn/releases/yarn-4.1.0.cjs", "high")):
+            self.assertEqual([f.severity for f in scan({"a/.yarnrc.yml": "yarnPath: " + path}).findings], [want])
+        for option, want in (("--max-old-space-size=8192", []), ("--require ./x.js", ["npmrc-exec"])):
+            self.assertEqual([f.rule for f in scan({".npmrc": "node-options=" + option}).findings], want)
 
     def test_wrong_json_types_do_not_crash(self):
         for name, body in {

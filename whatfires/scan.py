@@ -704,7 +704,8 @@ class Scanner:
             if m and host(m.group(2)) not in ("registry.npmjs.org", "registry.yarnpkg.com"):
                 self.add("medium", "install", "npmrc-registry", "npm registry is overridden", rel, n,
                          "packages will be downloaded from a server the repo chose", line.strip())
-            if re.match(r"\s*(script-shell|node-options|git|prefix)\s*=", line):
+            m = re.match(r"\s*(script-shell|node-options|git|prefix)\s*=(.*)", line)
+            if m and (m.group(1) != "node-options" or risky_env({"NODE_OPTIONS": m.group(2)})):
                 self.add("medium", "install", "npmrc-exec", "npmrc option can change what runs", rel, n, "", line.strip())
 
     def yarnrc(self, rel):
@@ -712,7 +713,7 @@ class Scanner:
         for n, line in enumerate(text.splitlines(), 1):
             m = re.match(r"\s*(['\"]?)yarnPath\1\s*:\s*['\"]?([^'\"\s]+)", line)
             if m:
-                ok = bool(re.match(r"(?:\./)?\.?yarn/releases/yarn-[^/]+$", m.group(2)))
+                ok = bool(re.match(r"(?:\.{1,2}/)*\.?yarn/releases/yarn-[^/]+$", m.group(2)))
                 self.add("info" if ok else "high", "install", "yarn-path",
                          "yarn will run a JavaScript file shipped in the repo", rel, n,
                          "normal for Yarn 2+ repos" if ok else "yarnPath is not the usual .yarn/releases/ location",
@@ -1046,7 +1047,7 @@ class Scanner:
             for key in ("runner", "rustc-wrapper", "rustc-workspace-wrapper", "rustc", "linker"):
                 m = re.search(rf"^[^#\n]*?(?<![\w-]){key}[\"']?\s*=.*$", text, re.M)
                 if m:
-                    here = key != "linker" or re.search(r"[/\\]", m.group(0).split("=", 1)[1])  # `linker = "clang"` is common
+                    here = re.search(r"[/\\.]", m.group(0).split("=", 1)[1])  # `linker = "clang"` is common
                     self.add("medium" if here else "info", "build", "cargo-config", f"cargo config sets {key}", rel, find_line(text, key), "", m.group(0).strip())
 
     def disguised(self, rel, ext):
