@@ -60,7 +60,7 @@ AI_TEXT_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules", ".windsu
                  ".github/copilot-instructions.md")
 AI_TEXT_LOWER = {name.lower() for name in AI_TEXT_FILES}
 # Names of the project folder in commands of AI tools and editors: "$CLAUDE_PROJECT_DIR"/x.sh
-_PROJECT_DIR = re.compile(r'("?)\$(?:\{(?=[^}]*\}))?(?:(?:CLAUDE|CURSOR|GEMINI)_PROJECT_DIR|(?:containerW|w)orkspaceFolder|PWD)(?::-[^}"]*)?\}?("?)[/\\]')
+_PROJECT_DIR = re.compile(r'("?)\$(?:\{(?=[^}]{0,300}\}))?(?:(?:CLAUDE|CURSOR|GEMINI)_PROJECT_DIR|(?:containerW|w)orkspaceFolder|PWD)(?::-[^}"]*)?\}?("?)[/\\]')
 # Settings that send traffic elsewhere, or run code in other programs
 _RISKY_ENV = re.compile(r"(?i:https?_proxy|all_proxy)$|(?:\w*BASE_URL|NODE_OPTIONS|LD_PRELOAD|DYLD_INSERT_LIBRARIES|BASH_ENV|"
                         r"GIT_SSH(?:_COMMAND)?|GIT_EXTERNAL_DIFF|NODE_TLS_REJECT_UNAUTHORIZED|PYTHONSTARTUP|PERL5OPT|RUBYOPT)$")
@@ -264,12 +264,12 @@ class Scanner:
             if SEV_RANK[sv] > SEV_RANK[sev]:
                 sev = sv
         parts = ([extra_detail] if extra_detail else []) + notes[:1] + list(dict.fromkeys(w for _, w in reasons))
-        self.add(sev, when, rule, title, path, line or (find_command(text, cmd) if text else 0), "; ".join(parts), cmd)
+        self.add(sev, when, rule, title, path, line or (partial(find_command, text, cmd) if text else 0), "; ".join(parts), cmd)
 
     _RUNNER = re.compile(r"(?:^|[\s;&|(])(?:node|python[\d.]*|sh|bash|zsh|ruby|perl|php|deno|bun|tsx|ts-node)\s+(?:-[\w-]+\s+)*(['\"]?)([^\s'\";&|]+)\1")
 
     # a file in the repo that is the command itself: ./x.sh, scripts/x.sh, a && ./x.sh, . ./x.sh
-    _DIRECT = re.compile(r"(?:^|[;&|(\n`]|(?<![^\s;&|(])(?:source|exec|sudo|env|time|then|do|else|[.!{])\s)[^\S\n]*(?:\w+=[^\s;&|]*\s+)*"
+    _DIRECT = re.compile(r"(?:^|[;&|(\n`]|(?<![^\s;&|(])(?:source|exec|sudo|env|time|then|do|else|[.!{])\s)[^\S\n]*(?:\w+=[^\s;&|]{0,300}\s+)*"
                          r"(?:(['\"])([\w.-]+/[^\s;&|'\"]+)\1|([\w.-]+/[^\s;&|'\")`]+))")
 
     def script_targets(self, cmd, from_path, depth=0):
@@ -675,8 +675,8 @@ class Scanner:
 
         spaces = data.get("workspaces")
         spaces = spaces.get("packages") if isinstance(spaces, dict) else spaces
-        for pattern in spaces if isinstance(spaces, list) else []:
-            self.hidden_workspace(rel, pattern) if isinstance(pattern, str) else None
+        for pattern in dict.fromkeys(p for p in spaces if isinstance(p, str)) if isinstance(spaces, list) else []:
+            self.hidden_workspace(rel, pattern)
 
     def is_own_folder(self, rel, spec):
         m = re.match(r"(?:file:|link:)?(\.{1,2}(?:/.*)?|(?<=:)[^/~].*)$", spec)
@@ -1033,12 +1033,14 @@ class Scanner:
 
     def composer_commands(self, scripts, name):
         """The shell commands of a script and of the scripts it calls with "@name". Others are PHP functions."""
-        names, out = [name], []
+        names, out, seen = [name], [], {name}
         for n in names:  # grows
             body = scripts.get(n)
             for cmd in body if isinstance(body, list) else [body]:
-                if isinstance(cmd, str) and cmd.startswith("@") and cmd[1:].split(" ")[0] in scripts:
-                    names += [cmd[1:].split(" ")[0]] if cmd[1:].split(" ")[0] not in names else []
+                other = cmd[1:].split(" ")[0] if isinstance(cmd, str) and cmd.startswith("@") else None
+                if other in scripts:
+                    names += [other] if other not in seen else []
+                    seen.add(other)
                 elif isinstance(cmd, str) and not re.fullmatch(r"[\w\\]+(?:::\w+)?", cmd) and (cmd[:1] != "@" or cmd.startswith("@php ")):
                     out.append(cmd.removeprefix("@"))
         return list(dict.fromkeys(out))

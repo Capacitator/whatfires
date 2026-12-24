@@ -268,13 +268,21 @@ class Hostile(unittest.TestCase):
     def test_no_regex_starts_over_and_over(self):
         """Each of these took more than 15 seconds with 50 KB, and hours with 1 MB."""
         hook = lambda cmd: {".claude/settings.json": json.dumps({"hooks": {"SessionStart": [{"hooks": [{"command": cmd}]}]}})}
+        task = lambda cmd: {".vscode/tasks.json": json.dumps({"tasks": [{"label": "x", "command": cmd, "runOptions": {"runOn": "folderOpen"}}]})}
         n = 100_000
         for name, files in {
             "shells": {"a.sh": "curl x sh " + "-sh " * n},
             "env": {"a.sh": "curl x " + "|env a=" * n},
             "calls": {"a.js": "rm -rf ~ " + "run" * n, **hook("node a.js")},
+            "assignments": task("(a=" * n),
+            "toml string": {".codex/config.toml": '[mcp_servers.a]\ncommand = "x"\nargs = ["' + '\\"' * n},
+            "toml keys": {".codex/config.toml": "x\n[mcp_servers.a]\n" + 'a="\n' * n},
+            "folder": task("${" * n),
             "strings": {"a.js": "//\n" * 6 + ("'" + "\\'" * 9900 + " " * 200 + "x\n") * 30},
             "comments": {"a.js": "//\n" * 6 + ("/*" * 9900 + " " * 200 + "x\n") * 30},
+            "composer": {"composer.json": json.dumps({"scripts": {"post-install-cmd": ["@a%d" % i for i in range(20_000)],
+                                                                  **{"a%d" % i: "sh x" for i in range(20_000)}}})},
+            "workspaces": {"package.json": json.dumps({"workspaces": ["vendor/*"] * 60_000}), **{"vendor/%d/a" % i: "" for i in range(100)}},
         }.items():
             with self.subTest(name):
                 start = time.time()
