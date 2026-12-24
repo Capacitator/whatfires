@@ -22,7 +22,9 @@ from .workflows import risky_checkouts
 SKIP_DIRS = {"node_modules", ".git", ".hg", ".svn", "venv", ".venv", "__pycache__", "target",
              "dist", "build", "vendor", "third_party", ".next", ".tox", "site-packages", ".mypy_cache", "Pods", ".gradle"}
 
-NPM_HOOKS = ("preinstall", "install", "postinstall", "prepare", "prepublish", "preprepare", "postprepare")
+NPM_HOOKS = ("preinstall", "install", "postinstall", "prepare", "prepublish", "preprepare", "postprepare",
+             "predependencies", "dependencies", "postdependencies",  # npm, when an install changed node_modules
+             "pnpm:devPreinstall")  # pnpm, before it installs anything
 RUN_HOOKS = ("prestart", "start", "poststart", "predev", "dev", "prebuild", "build", "postbuild",
              "pretest", "test", "posttest", "serve", "preserve", "watch", "prepack", "postpack")
 
@@ -30,6 +32,10 @@ CONFIG_NAMES = re.compile(
     r"^(?:next|vite|webpack|rollup|jest|babel|tailwind|postcss|eslint|prettier|nuxt|svelte|astro|gulpfile|Gruntfile|"
     r"craco|metro|vue|karma|cypress|playwright|vitest|tsup|esbuild|truffle|hardhat|rspack)[\w.-]*\.(?:c|m)?[jt]s$|"
     r"^(?:\.eslintrc|\.prettierrc|\.babelrc)\.(?:c|m)?js$", re.I)
+
+# A package.json dependency that npm does not take from the registry. "user/repo" is short for GitHub.
+NOT_REGISTRY = re.compile(r"git\+|git://|https?://|ssh://|[\w.-]+@[\w.-]+:|(?:github|gitlab|bitbucket|gist|file|link):|"
+                          r"\.{0,2}/|~/|[\w.-]+/[\w.-]+(?:#|$)", re.I)
 
 DISGUISE_MAGIC = {
     ".png": (b"\x89PNG",), ".jpg": (b"\xff\xd8",), ".jpeg": (b"\xff\xd8",), ".gif": (b"GIF8",),
@@ -48,6 +54,13 @@ INVISIBLE = re.compile("[\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]|(?<=[\
 
 
 IGNORE_FILE = ".whatfires-ignore"
+
+
+def host(url: str) -> str:
+    """Host name of a URL. Looking for the name anywhere in the URL is not enough: registry.npmjs.org.evil.com."""
+    url = url.replace("\t", "")  # URL parsers drop tabs
+    m = re.match(r"['\"]?(?:[a-z][a-z0-9+.-]*:)?//(?:[^/?#\s]*@)?([^/?#:\s'\"]+)", url, re.I)
+    return m.group(1).lower() if m else ""
 
 
 class Scanner:
@@ -482,14 +495,15 @@ class Scanner:
                 continue
             if name in NPM_HOOKS:
                 self.entry("info", "install", "npm-lifecycle",
-                           f'npm script "{name}" runs during npm install', rel, cmd, text)
+                           f'npm script "{name}" runs during {"pnpm" if name.startswith("pnpm:") else "npm"} install',
+                           rel, cmd, text)
             elif name in RUN_HOOKS and self.reasons_for(cmd, rel)[0]:
                 self.entry("info", "build", "npm-script", f'npm script "{name}"', rel, cmd, text)
         for sect in ("dependencies", "devDependencies", "optionalDependencies"):
             deps = data.get(sect)
             if isinstance(deps, dict):
                 for dep, spec in deps.items():
-                    if isinstance(spec, str) and re.match(r"(?:git\+|git://|github:|https?://|ssh://|file:|link:)", spec):
+                    if isinstance(spec, str) and NOT_REGISTRY.match(spec):
                         self.add("medium", "install", "npm-nonregistry-dep",
                                  f'dependency "{dep}" is not from the npm registry', rel,
                                  find_line(text, f'"{dep}"'), "installed straight from a URL or path; its install scripts also run", f"{dep}: {spec}")
@@ -497,8 +511,8 @@ class Scanner:
     def npmrc(self, rel):
         text = self.read(rel) or ""
         for n, line in enumerate(text.splitlines(), 1):
-            m = re.match(r"\s*(@[\w-]+:)?registry\s*=\s*(\S+)", line)
-            if m and "registry.npmjs.org" not in m.group(2) and "registry.yarnpkg.com" not in m.group(2):
+            m = re.match(r"\s*(@[\w-]+:)?registry\s*=\s*(.+)", line)
+            if m and host(m.group(2)) not in ("registry.npmjs.org", "registry.yarnpkg.com"):
                 self.add("medium", "install", "npmrc-registry", "npm registry is overridden", rel, n,
                          "packages will be downloaded from a server the repo chose", line.strip())
             if re.match(r"\s*(script-shell|node-options|git|prefix)\s*=", line):
@@ -507,9 +521,9 @@ class Scanner:
     def yarnrc(self, rel):
         text = self.read(rel) or ""
         for n, line in enumerate(text.splitlines(), 1):
-            m = re.match(r"\s*yarnPath:\s*['\"]?([^'\"\s]+)", line)
+            m = re.match(r"\s*(['\"]?)yarnPath\1\s*:\s*['\"]?([^'\"\s]+)", line)
             if m:
-                ok = bool(re.match(r"\.?yarn/releases/yarn-", m.group(1)))
+                ok = bool(re.match(r"(?:\./)?\.?yarn/releases/yarn-[^/]+$", m.group(2)))
                 self.add("info" if ok else "high", "install", "yarn-path",
                          "yarn will run a JavaScript file shipped in the repo", rel, n,
                          "normal for Yarn 2+ repos" if ok else "yarnPath is not the usual .yarn/releases/ location",
@@ -520,9 +534,9 @@ class Scanner:
     def yarnrc_classic(self, rel):
         text = self.read(rel) or ""
         for n, line in enumerate(text.splitlines(), 1):
-            m = re.match(r"\s*yarn-path\s+['\"]?([^'\"\s]+)", line)
+            m = re.match(r"\s*(['\"]?)yarn-path\1\s+['\"]?([^'\"\s]+)", line)
             if m:
-                ok = bool(re.match(r"(?:\./)?\.yarn/releases/yarn-", m.group(1)))
+                ok = bool(re.match(r"(?:\./)?\.yarn/releases/yarn-[^/]+$", m.group(2)))
                 self.add("info" if ok else "high", "install", "yarn-path",
                          "yarn will run a JavaScript file shipped in the repo", rel, n,
                          "normal for repos that pin Yarn" if ok else "yarn-path is not the usual .yarn/releases/ location",
