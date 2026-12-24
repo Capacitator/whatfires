@@ -156,6 +156,10 @@ class Scanner:
 
     _RUNNER = re.compile(r"(?:^|[\s;&|(])(?:node|python[\d.]*|sh|bash|zsh|ruby|perl|php|deno|bun|tsx|ts-node)\s+(?:-[\w-]+\s+)*(['\"]?)([^\s'\";&|]+)\1")
 
+    # a file in the repo that is the command itself: ./x.sh, scripts/x.sh, a && ./x.sh, . ./x.sh
+    _DIRECT = re.compile(r"(?:^|[;&|(\n`]|(?<![^\s;&|(])(?:source|exec|sudo|env|time|then|do|else|[.!{])\s)[^\S\n]*(?:\w+=[^\s;&|]*\s+)*"
+                         r"(['\"]?)([\w.-]+/[^\s;&|'\")`]+)\1")
+
     def script_targets(self, cmd, from_path, depth=0):
         """Repo files (or `npm:<script body>`) a command would run. Never leaves the root."""
         out = []
@@ -167,9 +171,7 @@ class Scanner:
             starts.insert(0, base / cd.group(2))
             starts.insert(0, self.root / cd.group(2))
         cands = [m.group(2) for m in self._RUNNER.finditer(cmd)]
-        m = re.match(r"\s*(['\"]?)(\.(?:/|cursor/)[^\s;&|'\"]+)\1", cmd)
-        if m:
-            cands.append(m.group(2))
+        cands += [m.group(2) for m in self._DIRECT.finditer(cmd)]
         for cand in cands:
             if cand.startswith(("-", "/", "~", "http")):
                 continue

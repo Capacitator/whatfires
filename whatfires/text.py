@@ -75,17 +75,23 @@ _THROWAWAY = (
     "api.telegram.org/bot", "mockapi.io", "npoint.io", "jsonkeeper.com",
 )
 
+# what can stand between "|" and the interpreter: sudo -E, env A=1, /bin/
+_VIA = r"(?:(?:sudo|env|exec|nohup)\s+(?:-u\s+root\s+|-[\w-]+\s+|\w+=\S*\s+)*)*(?:/[\w./-]*/)?"
+_SUBST = r"['\"]?(?:\$\(|`)\s*(?:curl|wget)\b"
+
 # (regex, severity, reason). Evaluated on a single command or a whole script file.
 COMMAND_RULES = [
-    (re.compile(rf"(?:curl|wget|iwr|invoke-webrequest|irm|fetch)\b[^\n]*\|\s*(?:sudo\s+)?(?:{_SHELLS})\b", re.I),
+    (re.compile(rf"(?:curl|wget|iwr|invoke-webrequest|irm|fetch)\b[^\n]*\|\s*{_VIA}(?:{_SHELLS})\b", re.I),
      "high", "downloads from the network and pipes it straight into an interpreter"),
-    (re.compile(r"(?:\b(?:ba|z|da|k)?sh|bash|zsh|python[\d.]*|node|perl|ruby)\s+(?:-\w+\s+)*['\"]?\$\(\s*(?:curl|wget)\b|(?:\b(?:ba|z|da|k)?sh|bash|zsh|source|\.)\s+<\(\s*(?:curl|wget)\b", re.I),
+    (re.compile(rf"(?:\b(?:ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|\beval)\s+(?:-\w+\s+)*{_SUBST}|"
+                r"(?:\b(?:ba|z|da|k)?sh|bash|zsh|source|\.)\s+<\(\s*(?:curl|wget)\b", re.I),
      "high", "downloads from the network and runs it through a shell substitution"),
     (re.compile(r"powershell[^\n]*\s-(?:e|enc|encodedcommand)\b", re.I),
      "high", "runs an encoded PowerShell command"),
     (re.compile(r"\b(?:crontab|launchctl|schtasks|systemctl\s+enable)\b|LaunchAgents|LaunchDaemons|CurrentVersion\\Run", re.I),
      "high", "installs something that survives a reboot (persistence)"),
-    (re.compile(r"rm\s+-[a-z]*r[a-z]*f?\s+(?:~|\$HOME|/)(?:\s|$|/\*)", re.I),
+    (re.compile(r"\brm\s+(?:-[a-z-]+\s+){0,4}?-(?:(?=[a-z]*r)[a-z]{1,9}|-recursive)\s+(?:-[a-z-]+\s+){0,4}['\"]?(?:~|\$HOME\b|\$\{HOME\}|/)"
+                r"['\"]?/?\*?['\"]?(?=\s|$|[;&|)])", re.I),
      "high", "recursively deletes your home or root folder"),
     (re.compile(r"(?:\.ssh/(?:id_|config|authorized)|id_rsa|id_ed25519|\.aws/credentials|\.netrc|Keychains|Login Data|"
                 r"cookies\.sqlite|wallet\.dat|metamask|Application Support/Exodus|\.config/gcloud/(?:credentials|application_default))", re.I),
@@ -100,7 +106,7 @@ COMMAND_RULES = [
      "medium", "talks to a raw IP address instead of a domain name"),
     (re.compile(r"\bsudo\b"), "medium", "asks for root (sudo)"),
     (re.compile(r"\bchmod\s+\+?[0-7]*x"), "medium", "makes a file executable and likely runs it"),
-    (re.compile(r"\b(?:nohup|disown|setsid)\b|&\s*$"), "medium", "starts a process in the background"),
+    (re.compile(r"\b(?:nohup|disown|setsid)\b|(?<!&)&\s*$"), "medium", "starts a process in the background"),
 ]
 
 _URL = re.compile(r"https?://[^\s'\"<>)]+", re.I)
@@ -111,6 +117,8 @@ def analyze_text(text: str) -> list:
     seen, out = set(), []
     # Bound the work per line so one giant hostile line cannot stall the scan (regex backtracking).
     lines = [ln[:3000] for ln in text.split("\n")[:20000]]
+    if "\\\n" in text or "\\\r\n" in text:  # a command can go on after a backslash; keep the separate lines too
+        lines += [ln[:3000] for ln in re.sub(r"\\\r?\n", " ", text).split("\n")[:20000]]
     text = "\n".join(lines)
     for rx, sev, why in COMMAND_RULES:
         if why in seen:
