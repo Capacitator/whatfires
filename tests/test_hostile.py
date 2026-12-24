@@ -152,7 +152,7 @@ class Hostile(unittest.TestCase):
         for name in (".vscode", "package.json", "src/a.js"):
             with self.subTest(name):
                 d = make({".vscode/tasks.json": "{}", "package.json": "{}", "src/a.js": "a\n" * 9})
-                real_open, real_scandir, bad = io.open, os.scandir, os.path.join(os.path.realpath(d), *name.split("/"))
+                bad = os.path.join(os.path.realpath(d), *name.split("/"))
 
                 def refuse(real):  # not chmod: the tests can run as root, who may read everything
                     def opened(path, *args, **kw):
@@ -160,7 +160,8 @@ class Hostile(unittest.TestCase):
                             raise PermissionError(13, "Permission denied", bad)
                         return real(path, *args, **kw)
                     return opened
-                with mock.patch("io.open", refuse(real_open)), mock.patch("os.scandir", refuse(real_scandir)):
+                with mock.patch.object(Path, "read_bytes", refuse(Path.read_bytes)), mock.patch("builtins.open", refuse(open)), \
+                        mock.patch("os.scandir", refuse(os.scandir)):
                     r = Scanner(d).run()
                 self.assertIn("unreadable", rules(r, "medium"))
                 self.assertEqual([f.path for f in r.findings if f.rule == "unreadable"], [name])
