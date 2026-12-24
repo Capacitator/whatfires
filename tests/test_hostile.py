@@ -15,6 +15,7 @@ from unittest import mock
 from whatfires.cli import main
 from whatfires.report import render_json, render_markdown, render_text
 from whatfires.scan import Scanner
+from whatfires.text import analyze_text
 
 from test_scan import make, rules, scan, symlink, REPO
 
@@ -252,6 +253,15 @@ class Hostile(unittest.TestCase):
         for i in range(60):
             s.read("%d.js" % i)
         self.assertLess(sum(map(len, s._text_cache.values())), 51_000_000)
+
+    def test_long_lines_are_read_to_the_end_and_fast(self):
+        t = time.time()
+        for part in ("curl |", "powershell -", "Buffer.from(", "rm -a ", "sh -a ", "| env a=1 ", "a\\\n", "\\\n", "wget http ", " ", "& "):
+            for line in (len(part), 3000):  # one long line, or many of 3,000 characters
+                text = (part * (line // len(part)) + ("" if line < 99 else "\n")) * (900_000 // line)
+                with self.subTest(part=part, line=line):
+                    self.assertIn("pipes it", str(analyze_text(text + CURL)))
+        self.assertLess(time.time() - t, 40)
 
     def test_wrong_json_types_do_not_crash(self):
         for name, body in {

@@ -86,14 +86,15 @@ _SUBST = r"['\"]?(?:\$\(|`)\s*(?:curl|wget)\b"
 _FETCH = ("curl", "wget", "iwr", "invoke-webrequest", "irm", "fetch")
 
 # (words, regex, severity, reason). Evaluated on each line of a command or a whole script file, if the text has one of the
-# words.
+# words. Two regexes: the second one must match somewhere after the first match of the first one. As one regex with
+# "[^\n]*" between them, a long line full of "curl |" would take the square of its length.
 COMMAND_RULES = [
-    (_FETCH, rf"\b(?:{'|'.join(_FETCH)})\b[^\n]*\|\s*{_VIA}(?:{_SHELLS})\b",
+    (_FETCH, (rf"\b(?:{'|'.join(_FETCH)})\b", rf"\|\s*{_VIA}(?:{_SHELLS})\b"),
      "high", "downloads from the network and pipes it straight into an interpreter"),
     (("curl", "wget"), rf"(?:\b(?:ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|\beval)\s+(?:-\w+\s+)*{_SUBST}|"
      r"(?:\b(?:ba|z|da|k)?sh|bash|zsh|source|\.)\s+<\(\s*(?:curl|wget)\b",
      "high", "downloads from the network and runs it through a shell substitution"),
-    (("powershell",), r"powershell[^\n]*\s-(?:e|enc|encodedcommand)\b",
+    (("powershell",), (r"powershell", r"\s-(?:e|enc|encodedcommand)\b"),
      "high", "runs an encoded PowerShell command"),
     (("crontab", "launch", "schtasks", "systemctl", "currentversion"),
      r"\b(?:crontab|launchctl|schtasks|systemctl\s+enable)\b|LaunchAgents|LaunchDaemons|CurrentVersion\\Run",
@@ -104,10 +105,10 @@ COMMAND_RULES = [
     (("",), r"(?:\.ssh/(?:id_|config|authorized)|id_rsa|id_ed25519|\.aws/credentials|\.netrc|Keychains|Login Data|"
      r"cookies\.sqlite|wallet\.dat|metamask|Application Support/Exodus|\.config/gcloud/(?:credentials|application_default))",
      "high", "reads credential, browser or crypto-wallet locations"),
-    (_FETCH[:-1], rf"\b(?:{'|'.join(_FETCH[:-1])})\b[^\n]*https?://",
+    (_FETCH[:-1], (rf"\b(?:{'|'.join(_FETCH[:-1])})\b", r"https?://"),
      "medium", "downloads something from the network"),
     (("base64", "b64", "atob"),
-     r"base64\s+(?:-d|--decode|-D)\b|\batob\(|Buffer\.from\([^)]*base64|b64decode|FromBase64String",
+     r"base64\s+(?:-d|--decode|-D)\b|\batob\(|Buffer\.from\((?:(?!Buffer\.from\()[^)])*base64|b64decode|FromBase64String",
      "medium", "decodes base64 data (often used to hide a payload)"),
     (("eval", "function", "exec", "invoke-expression", "iex"),
      r"(?<![\w.])eval\s*\(|\bnew\s+Function\s*\(|\bexec\s*\(\s*(?:base64|zlib|marshal|compile)|Invoke-Expression|\biex\s",
@@ -118,12 +119,23 @@ COMMAND_RULES = [
     (("chmod",), r"\bchmod\s+\+?[0-7]*x", "medium", "makes a file executable and likely runs it"),
     (("nohup", "disown", "setsid", "&"), r"\b(?:nohup|disown|setsid)\b|(?<!&)&\s*$", "medium", "starts a process in the background"),
 ]
-COMMAND_RULES = [(words, re.compile(rx, re.I), sev, why) for words, rx, sev, why in COMMAND_RULES]
+COMMAND_RULES = [(words, [re.compile(rx, re.I) for rx in ((rxs,) if isinstance(rxs, str) else rxs)], sev, why)
+                 for words, rxs, sev, why in COMMAND_RULES]
 
 _URL = re.compile(r"https?://[^\s'\"<>)]+", re.I)
 
 
 _CONTINUED = re.compile(r"^(?:[^\n]*\\\r?\n)+[^\n]*", re.M)
+
+
+def _in_order(rxs, line):
+    pos = 0
+    for rx in rxs:
+        m = rx.search(line, pos)
+        if not m:
+            return False
+        pos = m.end()
+    return True
 
 
 def analyze_text(text: str) -> list:
@@ -132,10 +144,9 @@ def analyze_text(text: str) -> list:
     lines = text.split("\n")
     if "\\\n" in text or "\\\r\n" in text:  # a command can go on after a backslash; keep the separate lines too
         lines += [re.sub(r"\\\r?\n", " ", m.group()) for m in _CONTINUED.finditer(text)]
-    # Bound the work per line so one giant hostile line cannot stall the scan (regex backtracking).
-    lines = [ln[:3000] for ln in dict.fromkeys(lines) if ln.strip()]
-    for words, rx, sev, why in COMMAND_RULES:
-        if any(w in low for w in words) and any(rx.search(ln) for ln in lines):
+    lines = [ln for ln in dict.fromkeys(lines) if ln.strip()]
+    for words, rxs, sev, why in COMMAND_RULES:
+        if any(w in low for w in words) and any(_in_order(rxs, ln) for ln in lines):
             out.append((sev, why))
     if _URL.search(text) and any(h in low for h in _THROWAWAY):
         out.append(("medium", "uses a throw-away hosting, paste or webhook domain"))
