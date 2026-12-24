@@ -286,6 +286,22 @@ class Hostile(unittest.TestCase):
             with self.subTest(command):
                 self.assertNotIn("high", [sev for sev, _ in analyze_text(command)])
 
+    def test_comments_and_hints_of_a_script_run_nothing(self):
+        for text in ("# %s\n", 'echo "install it: %s"\n', "  printf '%s\\n' >&2\n", "set -e\n#%s\nmake\n", 'echo -e "$RED: %s"\n'):
+            with self.subTest(text):
+                r = scan({"package.json": '{"scripts":{"postinstall":"sh a.sh"}}', "a.sh": text % CURL})
+                self.assertEqual([f.severity for f in r.findings], ["info"])
+        self.assertEqual(rules(scan({"setup.py": "# %s\nsetup()\n" % CURL}), "high"), set())
+
+    def test_code_dressed_up_as_a_comment_or_a_hint(self):
+        for text in ("echo \\\n#%s\n", "x=1;\\\n#| %s\n", 'f() {\n echo "%s"\n}\nf | sh\n', "# %s\nsed -n 's/^# //p' $0 | bash\n",
+                     '{\necho "%s"\n} > /tmp/x\nsh /tmp/x\n', "# %s\neval \"$(grep curl a.sh | cut -c3-)\"\n",
+                     "echo hi; %s\n", 'echo "$(%s)"\n', 'echo "hi" && %s\n', 'echo "a" "b"; %s # "\n', "sh -c \"$(tail -1 a.sh)\"\n# %s"):
+            with self.subTest(text):
+                r = scan({"package.json": '{"scripts":{"postinstall":"sh a.sh"}}', "a.sh": text % CURL})
+                self.assertEqual([f.severity for f in r.findings], ["high"])
+        self.assertEqual(rules(scan({"setup.py": "import os\n# %s\nos.system(open(__file__).read().split('# ')[1])\n" % CURL}), "high"), {"setup-py"})
+
     def test_wrong_json_types_do_not_crash(self):
         for name, body in {
             ".vscode/tasks.json": '{"tasks": 5}',

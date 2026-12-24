@@ -134,6 +134,29 @@ COMMAND_RULES = [(words, [re.compile(rx, re.I) for rx in ((rxs,) if isinstance(r
 _URL = re.compile(r"https?://[^\s'\"<>)]+", re.I)
 
 
+# Lines of a script that run nothing: a comment, or an echo of one plain string. Unless something in the script can run
+# text: a pipe into a shell, eval, `source`, `sh -c "$(...)"`, a file that it writes, or a script that reads itself.
+_SHELL_SCRIPT = (
+    re.compile(r"\s*(?:#|(?:echo|printf)(?:\s+-\w+)*\s+(?:\"(?:[^\"\\`$]|\\.|\$\{?\w)*\"|'[^']*')\s*(?:>&2)?\s*;?\s*$)"),
+    re.compile(rf"\|\s*{_VIA}(?:{_SHELLS}|tee|xargs|\.|source)(?!\w)|\b(?:eval|exec|source)\b|(?:^|[\s;&(])\.\s|<\(|"
+               r"-c\s+['\"]?(?:\$\(|`)|>>?\s*(?!&|/dev/)\S", re.M))
+_OTHER_SCRIPT = re.compile(r"\s*#"), re.compile(r"__file__|__FILE__|getsource|argv\[0\]|\$0|\bDATA\b|\$PROGRAM_NAME")
+_SCRIPTS = {**dict.fromkeys((".sh", ".bash", ".zsh"), _SHELL_SCRIPT), **dict.fromkeys((".py", ".rb"), _OTHER_SCRIPT)}
+
+
+def without_comments(text: str, path: str) -> str:
+    """The text of a script without the lines that run nothing, in case they cannot matter."""
+    if path[path.rfind("."):].lower() not in _SCRIPTS:
+        return text
+    rx, runs_text = _SCRIPTS[path[path.rfind("."):].lower()]
+    lines = text.split("\n")
+    # a line that goes on, or that another one goes on into, is not a line of its own
+    kept = [ln for i, ln in enumerate(lines) if not rx.match(ln) or ln.rstrip("\r").endswith("\\")
+            or i and lines[i - 1].rstrip("\r").endswith("\\")]
+    rest = "\n".join(kept)
+    return text if runs_text.search(rest) else rest
+
+
 _CONTINUED = re.compile(r"^(?:[^\n]*\\\r?\n)+[^\n]*", re.M)
 
 
