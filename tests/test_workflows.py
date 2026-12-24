@@ -81,6 +81,12 @@ class MustFlag(unittest.TestCase):
         self.high(BAD.replace("jobs:", "permissions:\n  contents: read\njobs:").replace("npm test", "npm test ${{ secrets.NPM }}"))
         self.high(BAD.replace("jobs:", "permissions:\n  contents: write\njobs:"))
 
+    def test_secret_that_another_job_has(self):
+        text = BAD.replace("jobs:\n", "permissions: read-all\njobs:\n  other:\n    runs-on: x\n    env:\n      A: ${{ secrets.A }}\n    steps: []\n")
+        self.medium(text)
+        self.high(text.replace("jobs:\n", "env:\n  B: ${{ secrets.B }}\njobs:\n"))
+        self.high(text.replace("npm test\n", "npm test\n        env:\n          C: ${{ secrets.C }}\n"))
+
     def test_same_repo_check_with_a_way_around_it_is_still_reported(self):
         self.medium(BAD.replace("    runs-on: ubuntu-latest\n", "    if: >-\n      github.event.pull_request.head.repo.full_name == github.repository\n"
                                 "      || github.event.action == 'labeled'\n"))
@@ -122,6 +128,11 @@ class StaysQuiet(unittest.TestCase):
     def test_fetching_the_pr_only_for_a_diff(self):
         self.quiet("on: pull_request_target\njobs:\n  a:\n    steps:\n      - run: |\n"
                    "          git fetch origin pull/${{ github.event.number }}/head:pr\n          git diff --stat HEAD pr\n")
+
+    def test_merge_base_is_not_merge(self):
+        text = BAD[:BAD.index("      - uses:")] + ("      - run: |\n          git fetch origin pull/${{ github.event.number }}/head:pr\n"
+                                                  "          git %s pr origin/main\n          npm test\n")
+        self.assertEqual((len(wf(text % "merge-base")), len(wf(text % "merge"))), (0, 1))
 
     def test_only_the_folder_github_reads(self):
         self.quiet(BAD, "docs/ci.yml")

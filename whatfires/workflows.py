@@ -16,7 +16,7 @@ _PR_REF = re.compile(rf"(?:^|[\s{{,])[\"']?(?:ref|repository)[\"']?\s*:[^\n]{{0,
 _SHELL_CHECKOUT = re.compile(rf"\bgh\s+pr\s+checkout\b|\bgit\s+pull\b[^\n]{{0,300}}(?:\bpull/|{_PR_CODE})|"
                              rf"\bgit\s+(?:checkout|switch|reset|merge)\b[^\n]{{0,300}}{_PR_CODE}")
 _FETCH = re.compile(r"\bgit\s+fetch\b[^\n]{0,300}\bpull/")
-_SWITCH = re.compile(r"\bgit\s+(?:checkout|switch|reset|merge)\b")
+_SWITCH = re.compile(r"\bgit\s+(?:checkout|switch|reset|merge)\b(?!-)")  # not `git merge-base`
 _RUNS_CODE = re.compile(
     r"\b(?:npm|pnpm|yarn|bun)\s+(?:ci|i|install|run|test|build|exec)\b|\b(?:yarn|pip3?\s+install|uv\s+(?:run|sync|pip)|poetry\s+(?:install|run)|"
     r"make|pytest|tox|nox|bundle|rake|mvn|gradle|docker\s+(?:build|compose))\b|\b(?:cargo|go|dotnet)\s+(?:build|test|run|generate)\b|"
@@ -145,6 +145,7 @@ def risky_checkouts(text: str) -> list:
     if "on" not in top or not _has_trigger(top["on"]):
         return []
     out = []
+    shared = _text(top.get("env", []))  # what each job gets; a secret in another job is out of reach
     jobs = {job: dict(_children(block[1:])) for job, block in _children(top.get("jobs", [])[1:])}
     behind_gate = _behind_a_gate(jobs)
     for job, body in jobs.items():
@@ -168,7 +169,8 @@ def risky_checkouts(text: str) -> list:
                      or any(_PERMISSION_CHECK.search(_text(s)) for s in steps[:i]))
             if gated:
                 why.append("there is a condition, an environment or a permission check in front of it; check that it really stops strangers")
-            harmless = _read_only(body.get("permissions") or top.get("permissions", [])) and not _SECRET.search(text)
+            harmless = _read_only(body.get("permissions") or top.get("permissions", [])) and not (
+                _SECRET.search(shared) or any(_SECRET.search(_text(part)) for part in body.values()))
             if harmless:
                 why.append("the token is read-only and no other secret is used, which limits the damage")
             line = next((x for x in step if _PR_REF.search(x[1]) or _SHELL_CHECKOUT.search(x[1]) or _FETCH.search(x[1])), step[0])
