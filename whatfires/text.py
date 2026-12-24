@@ -265,7 +265,8 @@ _TAIL_CODE = re.compile(r"require|eval|exec|child_process|(?<!@)import |https?:|
 
 
 # In a comment or inside a string a gap is mostly alignment, so there a word such as "fetch" or "https:" is not enough.
-_CODE = re.compile(r"\b(?:require|eval|exec\w*|fetch|atob|Function|spawn\w*|system|import)\s*\(|child_process|__import__|process\.|base64_decode|b64decode")
+_CODE = re.compile(r"\b(?:require|eval|exec\w*|fetch|atob|Function|spawn\w*|system|import)\s*\(|=\s*require\b|(?<!@)\bimport\s*['\"]|child_process|"
+                   r"__import__|process\.|\bos\.(?:system|popen|exec|spawn)|\bsubprocess\.\w|base64_decode|b64decode")
 # Strings and comments that end on the same line. One that does not runs on to the end, so that nothing is read twice.
 _STRING = re.compile(r"'(?:[^'\\]|\\.)*('|$)|\"(?:[^\"\\]|\\.)*(\"|$)|`(?:[^`\\]|\\.)*(`|$)|/\*.*?(\*/|$)")
 # Characters that show nothing and can hold data. A worm (GlassWorm, 2025) hid its whole program like this. The flag of
@@ -279,9 +280,11 @@ def _hides_code(line):
     m = _RUN_WS.search(line)
     if not m or not m.start() and m.end() < 150:  # deep indentation
         return False
-    aligned = line.lstrip().startswith(("*", "//", "#")) or line.startswith(("//", "/*", "#"), m.end()) or any(
+    before = line[:m.start()].lstrip()
+    aligned = before.startswith(("//", "#")) or before.startswith("*") and "*/" not in before or line.startswith(("//", "/*", "#"), m.end()) or any(
         s.start() < m.start() < s.end() and any(s.groups()) for s in _STRING.finditer(line[:20000]))
-    return bool((_CODE if aligned else _TAIL_CODE).search(line, m.end(), m.end() + 4000))
+    end = m.end() + 4000
+    return bool(_CODE.search(line, m.end(), end) or not aligned and _TAIL_CODE.search(line, m.end(), end))
 
 
 def _holds_text(line):

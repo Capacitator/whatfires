@@ -356,9 +356,10 @@ class Hostile(unittest.TestCase):
     def test_ways_to_hide_code_in_a_line(self):
         gap, evil = " " * 200, "eval(atob('eA=='))"
         carrier = "".join(chr(0xE0100 + ord(c)) for c in evil)
-        for line in ("x = 1;%s%s", "%s%s", "let s = '%s'; %s", "/* don't */%s%s; /* won't */", "* 2%s; %s", "`%s${%s}`"):
+        for line in ("x = 1;%s%s", "%s%s", "let s = '%s'; %s", "/* don't */%s%s; /* won't */", "/* don't */;%s%s // '", " */%s%s", "* 2%s; %s", "`%s${%s}`"):
             with self.subTest(line):
-                self.assertEqual(rules(scan({"a.js": line % (gap, evil)}), "high"), {"hidden-code"})
+                for code in (evil, "global.x=require", "import('./x.js')"):
+                    self.assertEqual(rules(scan({"a.js": line % (gap, code)}), "high"), {"hidden-code"}, code)
         for name in ("a.js", "a.py", "AGENTS.md"):
             with self.subTest(name):
                 r = scan({name: "a\n" * 9 + "s(`%s`)\n" % carrier})
