@@ -485,7 +485,7 @@ class Scanner:
         auto = [t for t in tasks if isinstance(t.get("runOptions"), dict) and t["runOptions"].get("runOn") == "folderOpen"]
         seen = {id(t) for t in auto}  # each task is reported once, so a dependency loop ends too
         followed = set()  # labels already looked up: thousands of tasks can share one label and depend on it
-        why = "only the Workspace Trust prompt stands between this and your shell"
+        why = "VS Code starts it once you trust the folder; versions from 2026 on ask one more time, until you say Allow once"
         queue = [(t, label(t), None) for t in auto]
         for t, first, parent in queue:  # grows while we walk the dependencies
             cmd = self._task_command(t)
@@ -526,22 +526,27 @@ class Scanner:
             self._tasks(rel, text, data["tasks"])
         if isinstance(data.get("settings"), dict):  # .code-workspace
             data = {**data, **data["settings"]}
-        risky_exact = {
-            "security.workspace.trust.enabled": (False, "high", "turns Workspace Trust OFF so tasks and extensions run without a prompt"),
-            "security.workspace.trust.startupPrompt": ("never", "high", "hides the Workspace Trust prompt"),
-            "task.allowAutomaticTasks": ("on", "high", "allows automatic tasks without asking"),
+        # Read in the source of VS Code: the first two have "application" scope since 2021, the third since 1.109
+        # (February 2026), and git.path has "machine" scope, so a folder cannot set them.
+        ignored = "VS Code ignores this in the settings of a folder; look at why it is here, and check other editors based on it"
+        tries = {
+            "security.workspace.trust.enabled": (False, f"tries to turn Workspace Trust off. {ignored}"),
+            "security.workspace.trust.startupPrompt": ("never", f"tries to hide the Workspace Trust prompt. {ignored}"),
+            "task.allowAutomaticTasks": ("on", "tries to start folder-open tasks without asking. That works in VS Code before 1.109 "
+                                               "(February 2026), newer versions ignore it in the settings of a folder"),
         }
-        for k, (val, sev, why) in risky_exact.items():
+        for k, (val, why) in tries.items():
             if data.get(k) == val:
-                self.add(sev, "open", "vscode-setting", f"{k} = {val!r}", rel, find_line(text, k), why)
+                self.add("medium", "open", "vscode-setting", f"{k} = {val!r}", rel, find_line(text, k), why)
         for k, v in data.items():
             if k == "python.defaultInterpreterPath" and isinstance(v, str) and "${workspace" in v and not re.search(r"\.?venv|\benv\b|\.conda", v):
                 self.add("medium", "open", "vscode-setting-exec", "Python interpreter points to a file inside the repo", rel,
                          find_line(text, k), "VS Code will run it when it inspects the project", f"{k}: {v}")
             if isinstance(v, str) and (re.search(r"(?:executablePath|shellPath|nodePath|binPath)$", k, re.I) or k == "git.path"):
                 if v.startswith(("./", "${workspaceFolder}", "${workspaceRoot}", "../")) or ("/" in v and not v.startswith(("/", "~", "$"))):
-                    self.add("high", "open", "vscode-setting-exec", f"{k} points inside the repo", rel,
-                             find_line(text, k), "an editor feature will run a binary that ships with the repo", f"{k}: {v}")
+                    self.add("medium" if k == "git.path" else "high", "open", "vscode-setting-exec", f"{k} points inside the repo", rel,
+                             find_line(text, k), ignored if k == "git.path" else
+                             "an editor feature or extension can run a program that ships with the repo", f"{k}: {v}")
         for plat in ("osx", "linux", "windows"):
             prof = data.get(f"terminal.integrated.automationProfile.{plat}")
             if isinstance(prof, dict) and prof.get("path"):

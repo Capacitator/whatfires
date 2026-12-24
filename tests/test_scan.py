@@ -185,7 +185,12 @@ class VsCodeTests(unittest.TestCase):
 
     def test_trust_disabled(self):
         r = scan({".vscode/settings.json": '{ "security.workspace.trust.enabled": false }'})
-        self.assertIn("vscode-setting", rules(r, "high"))
+        self.assertEqual({(f.rule, f.severity) for f in r.findings}, {("vscode-setting", "medium")})
+        self.assertIn("ignores this", r.findings[0].detail)  # it is an "application" setting
+
+    def test_git_path_is_ignored_by_vs_code(self):
+        r = scan({".vscode/settings.json": '{"git.path": "./tools/git", "x.executablePath": "./tools/x"}'})
+        self.assertEqual([(f.severity, "ignores" in f.detail) for f in r.findings], [("high", False), ("medium", True)])
 
     def test_executable_path_inside_repo(self):
         r = scan({".vscode/settings.json": '{"php.validate.executablePath": "./bin/php"}'})
