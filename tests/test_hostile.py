@@ -177,6 +177,13 @@ class Hostile(unittest.TestCase):
         r = Scanner(d).run()
         self.assertTrue({"npm-lifecycle", "unreadable"} <= rules(r))
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "needs a file system with sparse files")
+    def test_huge_hook_and_image_are_not_read_whole(self):
+        d = make({".git/config": "", ".git/hooks/pre-commit": "x", "a.png": "x"})
+        for name in (".git/hooks/pre-commit", "a.png"):
+            os.truncate(os.path.join(d, name), 1 << 42)
+        self.assertIn("git-hook", rules(Scanner(d).run(), "high"))
+
     def test_blank_lines_and_spaces_are_fast(self):
         t = time.process_time()
         for name in ("mise.toml", ".cargo/config.toml", "pyproject.toml", "x.pth", ".pre-commit-config.yaml"):

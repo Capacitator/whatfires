@@ -653,6 +653,19 @@ class OtherTests(unittest.TestCase):
         symlink(os.path.join("..", "g"), os.path.join(root, ".git", "config"))
         self.assertEqual(rules(Scanner(root).run()), {"git-config-exec", "symlink"})
 
+    def test_git_hooks_behind_symlinks(self):
+        root = make({".git/config": "", ".git/hooks/a.sample": "", "tools/x": "#!/bin/sh\n"})
+        symlink(os.path.join("..", "..", "tools", "x"), os.path.join(root, ".git", "hooks", "pre-commit"))
+        self.assertEqual([f.path for f in Scanner(root).run().findings], [".git/hooks/pre-commit"])
+        root = make({".git/config": "", "tools/pre-commit": "#!/bin/sh\n"})
+        symlink(os.path.join("..", "tools"), os.path.join(root, ".git", "hooks"))
+        self.assertEqual([f.path for f in Scanner(root).run().findings], [".git/hooks/pre-commit"])
+
+    def test_hooks_that_are_switched_off_are_fine(self):
+        for value in ("/dev/null", "NUL", "", '""'):
+            with self.subTest(value):
+                self.assertEqual(scan({".git/config": "[core]\n\thooksPath = %s\n" % value}).findings, [])
+
     def test_harmless_git_config_is_quiet(self):
         # core.fsmonitor=true turns on the monitor that is part of git
         text = ("[core]\n\tfsmonitor = true ; quick\n\teditor = code --wait\n[credential]\n\thelper = cache --timeout=3600\n"
