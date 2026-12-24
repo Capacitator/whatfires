@@ -108,7 +108,7 @@ code repo                                       # only then open it in an editor
 
 Como comprobación previa en CI para tu propio repositorio: `whatfires . --fail-on high` (alrededor de una cuarta parte de la muestra anterior tiene al menos un medium, así que empieza con high).
 
-Para silenciar hallazgos que ya conoces, enuméralos en un archivo `.whatfires-ignore` en la parte superior del repositorio, uno `rule:path` por línea,
+Para silenciar hallazgos que ya conoces, enuméralos en un archivo `.whatfires-ignore` en la raíz del repositorio, uno `rule:path` por línea,
 y añade `--use-ignore-file`:
 
 ```text
