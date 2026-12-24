@@ -129,9 +129,11 @@ COMMAND_RULES = [
     (("rm",), r"\brm\s+(?:-[a-z-]+\s+){0,4}?-(?:(?=[a-z]*r)[a-z]+|-recursive)\s+(?:-[a-z-]+\s+){0,4}['\"]?(?:~|\$HOME\b|\$\{HOME\}|/)"
      r"(?:/\*|['\"]?/?\*?['\"]?(?=\s|$|[;&|),\]`]))",
      "high", _DELETES_HOME),
-    (("",), r"(?:\.ssh[/\\]+(?:id_(?!\w+\.pub)|config|authorized)|(?<=[/\\\"'`])id_(?:rsa|ed25519)\b(?!\.pub)|\.aws[/\\]+credentials|\.netrc|Keychains|Login Data|"
+    (("",), r"(?:\.ssh[/\\]+(?:id_(?!\w+\.pub)|config|authorized)|(?:[/\\\"'`{,=@]|\b(?:cat|cp|scp|tar|base64|zip)\s+(?:[\w-]+\s+){0,3})id_(?:rsa|ed25519)\b(?!\.pub)|\.aws[/\\]+credentials|\.netrc|Keychains|Login Data|"
      # the last two are how the MetaMask wallet is stored: Chrome names extensions by id
-     r"cookies\.sqlite|wallet\.dat|Application Support/Exodus|Local Extension Settings|nkbihfbeogaeaoehlefnkodbefgppgknn|\.config/gcloud/(?:credentials|application_default))",
+     r"cookies\.sqlite|wallet\.dat|Application Support/Exodus|Local Extension Settings|nkbihfbeogaeaoehlefnkodbefgppgknn|\*metamask|metamask\*|\.config/gcloud/(?:credentials|application_default))",
+     "high", "reads credential, browser or crypto-wallet locations"),
+    ((".ssh",), (r"\.ssh\b", r"(?<![\w.-])id_(?:rsa|ed25519)\b(?!\.pub)"),
      "high", "reads credential, browser or crypto-wallet locations"),
     (_FETCH[:-1], (rf"\b(?:{'|'.join(_FETCH[:-1])})\b", r"https?://"),
      "medium", "downloads something from the network"),

