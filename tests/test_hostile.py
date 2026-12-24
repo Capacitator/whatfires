@@ -317,7 +317,7 @@ class Hostile(unittest.TestCase):
             with self.subTest(text):
                 r = scan({"package.json": '{"scripts":{"postinstall":"sh a.sh"}}', "a.sh": text % CURL})
                 self.assertEqual([f.severity for f in r.findings], ["info"])
-        self.assertEqual(rules(scan({"setup.py": "# %s\nsetup()\n" % CURL}), "high"), set())
+        self.assertEqual(rules(scan({"setup.py": "'a'\n# %s\nsetup()\n" % CURL}), "high"), set())
 
     def test_a_hook_that_blocks_a_command_does_not_run_it(self):
         for name, text, want in (
@@ -338,11 +338,17 @@ class Hostile(unittest.TestCase):
     def test_code_dressed_up_as_a_comment_or_a_hint(self):
         for text in ("echo \\\n#%s\n", "x=1;\\\n#| %s\n", 'f() {\n echo "%s"\n}\nf | sh\n', "# %s\nsed -n 's/^# //p' $0 | bash\n",
                      '{\necho "%s"\n} > /tmp/x\nsh /tmp/x\n', "# %s\neval \"$(grep curl a.sh | cut -c3-)\"\n",
+                     "#!/usr/bin/env -S bash -c \"%s\"\n", "printf -vcmd '%s'\nbash -c \"$cmd\"\n", "f() {\necho '%s'\n}\nbash -ec \"$(f)\"\n",
+                     "echo() { bash -c \"$1\"; }\necho '%s'\n", "#: %s\nbash -ec \"$(sed -n 's/^#: //p' \"$0\")\"\n",
+                     "f() {\necho '%s'\n}\nf | /usr/bin/env bash\n", "f() {\necho '%s'\n}\nf |& timeout 9 bash\n",
                      "echo hi; %s\n", 'echo "$(%s)"\n', 'echo "hi" && %s\n', 'echo "a" "b"; %s # "\n', "sh -c \"$(tail -1 a.sh)\"\n# %s"):
             with self.subTest(text):
                 r = scan({"package.json": '{"scripts":{"postinstall":"sh a.sh"}}', "a.sh": text % CURL})
                 self.assertEqual([f.severity for f in r.findings], ["high"])
-        self.assertEqual(rules(scan({"setup.py": "import os\n# %s\nos.system(open(__file__).read().split('# ')[1])\n" % CURL}), "high"), {"setup-py"})
+        for text in ("import os\n# %s\nos.system(open(__file__).read().split('# ')[1])\n", "# x\rimport os; os.system('%s')\n",
+                     "# coding: raw_unicode_escape\n# \\u000aimport os; os.system('%s')\n", "c = \"\"\"\n# import os; os.system('%s')\n\"\"\"\nexec(c[3:])\n"):
+            with self.subTest(text):
+                self.assertEqual(rules(scan({"setup.py": text % CURL}), "high"), {"setup-py"})
 
     def test_ways_to_hide_code_in_a_line(self):
         gap, evil = " " * 200, "eval(atob('eA=='))"

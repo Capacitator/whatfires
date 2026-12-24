@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 import re
+import tokenize
 from bisect import bisect_left
 from functools import lru_cache
 
@@ -156,27 +158,48 @@ COMMAND_RULES = [(words, [re.compile(rx, re.I) for rx in ((rxs,) if isinstance(r
 _URL = re.compile(r"https?://[^\s'\"<>)]+", re.I)
 
 
-# Lines of a script that run nothing: a comment, or an echo of one plain string. Unless something in the script can run
-# text: a pipe into a shell, eval, `source`, `sh -c "$(...)"`, a file that it writes, or a script that reads itself.
+# Lines of a shell script that run nothing: a comment, or an echo of one plain string. Unless something in the script can run
+# text: a pipe into anything but a few harmless programs, eval, `source`, `sh -c "$x"`, a file that it writes, an echo that is
+# not the usual one, or a script that reads itself.
 _SHELL_SCRIPT = (
-    re.compile(r"\s*(?:#|(?:echo|printf)(?:\s+-\w+)*\s+(?:\"(?:[^\"\\`$]|\\.|\$\{?\w)*\"|'[^']*')\s*(?:>&2)?\s*;?\s*$)"),
+    re.compile(r"\s*(?:#|(?:echo(?:\s+-[neE]+)*|printf)\s+(?:\"(?:[^\"\\`$]|\\.|\$\{?\w)*\"|'[^']*')\s*(?:>&2)?\s*;?\s*$)"),
     re.compile(rf"\|\s*{_VIA}(?:{_SHELLS}|tee|xargs|\.|source)(?!\w)|\b(?:eval|exec|source)\b|(?:^|[\s;&(])\.\s|<\(|"
-               r"-c\s+['\"]?(?:\$\(|`)|>>?\s*(?!&|/dev/)\S", re.M))
-_OTHER_SCRIPT = re.compile(r"\s*#"), re.compile(r"__file__|__FILE__|getsource|argv\[0\]|\$0|\bDATA\b|\$PROGRAM_NAME")
-_SCRIPTS = {**dict.fromkeys((".sh", ".bash", ".zsh"), _SHELL_SCRIPT), **dict.fromkeys((".py", ".rb"), _OTHER_SCRIPT)}
+               r"\s-\w*c\s+['\"]?[$`]|<<<|>>?\s*(?!&|/dev/)\S|\b(?:echo|printf)\s*\(\s*\)|\bfunction\s+(?:echo|printf)\b|\balias\b|"
+               r"\b(?:sed|[ef]?grep|awk|tail|head|cat|cut|tr|perl|python[\d.]*|read)\b[^\n;|]*(?:\$\{?0|BASH_SOURCE)|<\s*['\"]?\$\{?(?:0|BASH_SOURCE)", re.M))
+_CASE_LABEL = re.compile(r"^\s*\(?[\w\"'*.?+-]+(?:\s*\|\s*[\w\"'*.?+-]+)*\)", re.M)
+_OTHER_PIPE = re.compile(r"(?<!\|)\|(?!\|)&?\s*(?!(?:sed|[ef]?grep|head|tail|sort|uniq|wc|cut|tr|awk|jq|cat|less|more|column|tac|nl|fold)\b)\S")
 
 
 def without_comments(text: str, path: str) -> str:
     """The text of a script without the lines that run nothing, in case they cannot matter."""
-    if path[path.rfind("."):].lower() not in _SCRIPTS:
+    ext = path[path.rfind("."):].lower()
+    if ext == ".py":
+        return _python_without_comments(text)
+    if ext not in (".sh", ".bash", ".zsh"):
         return text
-    rx, runs_text = _SCRIPTS[path[path.rfind("."):].lower()]
+    rx, runs_text = _SHELL_SCRIPT
     lines = text.split("\n")
     # a line that goes on, or that another one goes on into, is not a line of its own
     kept = [ln for i, ln in enumerate(lines) if not rx.match(ln) or ln.rstrip("\r").endswith("\\")
-            or i and lines[i - 1].rstrip("\r").endswith("\\")]
+            or i and lines[i - 1].rstrip("\r").endswith("\\") or not i and ln.startswith("#!")]
     rest = "\n".join(kept)
-    return text if runs_text.search(rest) else rest
+    return text if runs_text.search(rest) or _OTHER_PIPE.search(_CASE_LABEL.sub("", rest)) else rest
+
+
+def _python_without_comments(text):
+    """Python itself says what a comment is. Not when the script can read them, or when they are not what they look like."""
+    head = "\n".join(text.split("\n", 2)[:2])
+    coding = re.search(r"coding[:=][ \t]*([-\w.]+)", head)
+    if re.search(r"__file__|getsource|argv\[0\]|\r(?!\n)", text) or coding and coding.group(1).lower() not in ("utf-8", "utf8", "ascii", "latin-1"):
+        return text
+    lines = text.split("\n")
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+            if tok.type == tokenize.COMMENT and not tok.string.startswith("#!") and not tok.line[:tok.start[1]].strip():
+                lines[tok.start[0] - 1] = ""
+    except (tokenize.TokenError, SyntaxError, IndexError):  # not for this version of Python
+        return text
+    return "\n".join(lines)
 
 
 _CONTINUED = re.compile(r"^(?:[^\n]*\\\r?\n)+[^\n]*", re.M)
@@ -205,7 +228,14 @@ def _only_named(line: str, path: str) -> bool:
 
 def analyze_text(text: str, path: str = "") -> list:
     """Return [(severity, reason)] for a command line, or for the script at `path`. Deduplicated."""
-    text = without_comments(text, path)
+    out = _analyze(text, path)
+    if out:
+        rest = without_comments(text, path)
+        out = out if rest is text or rest == text else _analyze(rest, path)
+    return out
+
+
+def _analyze(text, path):
     out, low = [], text.lower()
     lines = text.split("\n")
     if "\\\n" in text or "\\\r\n" in text:  # a command can go on after a backslash; keep the separate lines too
