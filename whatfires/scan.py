@@ -62,7 +62,9 @@ INVISIBLE = re.compile("[\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]|(?<=[\
 
 
 IGNORE_FILE = ".whatfires-ignore"
-MAX_FOLLOW = 50  # scripts and files that one command starts; if there are more, the report says so
+# One command can name thousands of files. Look for this many, and read this many, then say that there are more.
+MAX_NAMES = 200
+MAX_FOLLOW = 50
 
 
 def host(url: str) -> str:
@@ -116,7 +118,8 @@ class Scanner:
         self.use_ignore_file = use_ignore_file
         self.report = Report(root=safe(self.root))
         self._text_cache: dict = {}
-        self._script_reasons: dict = {}  # these two save work when thousands of commands start the same scripts
+        self._targets: dict = {}  # these three save work when thousands of commands start the same scripts
+        self._script_reasons: dict = {}
         self._npm_scripts: dict = {}
         self._links: dict = {}  # rel path of a symlink -> the regular file inside the root it points to
 
@@ -228,9 +231,11 @@ class Scanner:
                          r"(?:(['\"])([\w.-]+/[^\s;&|'\"]+)\1|([\w.-]+/[^\s;&|'\")`]+))")
 
     def script_targets(self, cmd, from_path, depth=0):
-        """Repo files (or `npm:<script body>`) a command would run. Never leaves the root."""
+        """Repo files (or `npm:<script body>`) a command would run; None at the end if there are too many. Never leaves the root."""
+        key = (cmd, from_path, depth < 2)
+        if key in self._targets:
+            return self._targets[key]
         out = []
-        cmd = cmd[:4000]
         base = (self.root / from_path).parent
         cd = re.search(r"\bcd\s+(['\"]?)([^\s;&|'\"]+)\1\s*(?:&&|;)", cmd)
         starts = [self.root, base]
@@ -241,22 +246,24 @@ class Scanner:
         rust = from_path.lower().endswith(".rs")  # its "(" is a call, not a subshell
         cands += [m.group(2) or m.group(3) for m in self._DIRECT.finditer(cmd)
                   if not rust or cmd.endswith("Command::new(", 0, m.start() + 1)]
-        for cand in cands:
-            if cand.startswith(("-", "/", "~", "http")):
-                continue
+        cands = [c for c in dict.fromkeys(cands) if not c.startswith(("-", "/", "~")) and "://" not in c]
+        for cand in cands[:MAX_NAMES]:
             hit = next((hit for start in starts for suf in ("", ".js", ".cjs", ".mjs", ".ts", ".py", ".sh", "/index.js")
                         for hit in [self.repo_file(start, cand + suf)] if hit), None)
             if hit and hit not in out:
                 out.append(hit)
+        names = []
         if depth < 2:
-            for m in re.finditer(r"\b(?:npm|pnpm|yarn|bun)\s+(?:run(?:-script)?\s+)?([\w:.-]+)", cmd):
-                name = m.group(1)
-                own = [self.root / from_path] if from_path.lower().endswith("package.json") else []
-                for pj in (*own, base / "package.json", self.root / "package.json"):
-                    sc = self.npm_scripts(pj)
-                    if isinstance(sc.get(name), str):
-                        out.append("npm:" + sc[name])
-                        break
+            names = list(dict.fromkeys(re.findall(r"\b(?:npm|pnpm|yarn|bun)\s+(?:run(?:-script)?\s+)?([\w:.-]+)", cmd)))
+            own = [self.root / from_path] if from_path.lower().endswith("package.json") else []
+            tables = [self.npm_scripts(pj) for pj in (*own, base / "package.json", self.root / "package.json")]
+            for name in names[:MAX_NAMES]:
+                body = next((t[name] for t in tables if isinstance(t.get(name), str)), None)
+                if body is not None:
+                    out.append("npm:" + body)
+        if max(len(cands), len(names)) > MAX_NAMES:
+            out.append(None)
+        self._targets[key] = out
         return out
 
     def repo_file(self, start, name):

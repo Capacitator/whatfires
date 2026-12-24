@@ -205,6 +205,22 @@ class Hostile(unittest.TestCase):
         self.assertIn("not all of them", r.findings[0].detail)
         self.assertLess(time.time() - t, 20)
 
+    def test_thousands_of_names_are_fast(self):
+        t = time.time()
+        many = "; ".join("sh a%d" % i for i in range(400))
+        r = scan({".vscode/tasks.json": json.dumps({"tasks": [
+            {"label": str(i), "command": many, "runOptions": {"runOn": "folderOpen"}} for i in range(240)]})})
+        self.assertEqual({(f.severity, "not all of them" in f.detail) for f in r.findings}, {("medium", True)})
+        self.assertLess(time.time() - t, 20)
+
+    def test_a_script_named_late_in_a_long_command_is_followed(self):
+        r = scan({"package.json": json.dumps({"scripts": {"postinstall": "echo " + "x" * 5000 + "; node a.js"}}), "a.js": "require('https'); // " + CURL})
+        self.assertIn("runs a.js", r.findings[0].detail)
+
+    def test_a_script_can_have_http_in_its_name(self):
+        r = scan({"package.json": '{"scripts": {"postinstall": "node http.js"}}', "http.js": "x('%s')" % CURL})
+        self.assertIn("runs http.js", r.findings[0].detail)
+
     def test_no_other_computer_is_asked(self):
         s = Scanner(make({}))
         for name in ("\\\\host\\share\\x.js", "//host/share/x.js", "D:\\x.js", "x.js"):
