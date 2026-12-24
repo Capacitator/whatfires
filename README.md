@@ -43,7 +43,6 @@ Opening a folder is no longer a safe act:
   These are fixed, but "the config in the repo is trusted" is a pattern every editor and agent shares.
 - Plus the old classics: npm `postinstall`, `setup.py`, git hooks, devcontainers.
 
-Existing tools mostly scan *packages* from a registry (e.g. [GuardDog](https://github.com/DataDog/guarddog)).
 `whatfires` looks at *the folder you just cloned* and answers one question in plain words: **what runs, and when?**
 More background and how the idea was chosen: [docs/EVIDENCE.md](https://github.com/Capacitator/whatfires/blob/main/docs/EVIDENCE.md).
 
@@ -82,18 +81,38 @@ Full list with severities: [docs/WHAT-IT-CHECKS.md](https://github.com/Capacitat
 
 ## How noisy is it?
 
-I ran it on 168 well-known open-source repos that happened to be cloned on one machine (Python libraries, CLI tools, web apps):
+I ran it on the newest version of 474 popular open-source repos, picked by hand from 18 fields, and used what it got wrong to fix the rules.
+Then on 90 others, without changing anything:
 
-| highest finding | repos |
-|---|---|
-| **high** | 1 (two `.woff2` "fonts" that are really saved 404 error text, a true catch) |
-| **medium** | 38 (mostly git dependencies, custom registries, devcontainer or hook configs) |
-| info or nothing | 129 |
+| highest finding | 474 repos | 90 other repos |
+|---|---|---|
+| **high** | 15 (3%) | 3 (3%) |
+| **medium** | 124 (26%) | 35 (39%) |
+| info or nothing | 335 (71%) | 52 (58%) |
 
-That is one person's disk, not a benchmark, and the list is not published. How it was measured is in [docs/NOISE-SAMPLE.md](https://github.com/Capacitator/whatfires/blob/main/docs/NOISE-SAMPLE.md). Run `python3 tools/sample_run.py <your clones>` to measure it on your own.
+Of the 22 high findings, two were wrong statements. The others are right, and harmless: a devcontainer that is privileged or downloads and runs an installer,
+tests that start encoded PowerShell, `enableAllProjectMcpServers`. Medium means worth a look: Claude Code hooks, git dependencies, MCP servers,
+other package servers, risky workflows. A scan took 0.16 seconds in the middle, 3 at most.
+[docs/NOISE-SAMPLE.md](https://github.com/Capacitator/whatfires/blob/main/docs/NOISE-SAMPLE.md) has the list and the method. Run `python3 tools/sample_run.py <your clones>` to measure it on your own.
+
 It says nothing about how much real malware it catches: I did not download any. The tests use synthetic files
 built from the *techniques* in public reports, plus hostile-input tests (huge files, symlinks, escape codes, bad JSON).
 If you have a safe sample or a report with file contents, an issue or PR is very welcome.
+
+## Does this already exist?
+
+Partly. [preflight](https://github.com/howardhsieh/preflight) and
+[repo-trust-scan](https://github.com/Uky0Yang/repo-trust-scan) also check a repo before you open it, and preflight knows places that whatfires does not,
+such as JetBrains startup tasks. [GuardDog](https://github.com/DataDog/guarddog) looks for malware in packages, and can also scan a folder.
+
+24 harmless folders with one trick each, plus the demo repo, went through all of them (24 Dec 2026). A tool gets a point for a finding about the trick above info level:
+
+| | whatfires | preflight | repo-trust-scan | GuardDog 3.2.0 | [clone-guard](https://github.com/SaqibInTech/vscode-clone-guard) |
+|---|---|---|---|---|---|
+| found, of 25 | 20 | 16 | 10 | 6 | 5 |
+
+Mind who made the test: the folders were made with the checks of whatfires in mind, and it found 19 before I added the 20th. Only whatfires found the poisoned `.git/config`, `.npmrc` and
+`pull_request_target` workflow; only preflight found the JetBrains task; only GuardDog looked into `node_modules`. None found obfuscated code in an ordinary source file.
 
 ## Limits (please read)
 
@@ -113,7 +132,7 @@ whatfires repo
 
 Cloning alone does not run the repo's code. Read the report first, and only then open the folder in an editor.
 
-As a pre-flight in CI for your own repo: `whatfires . --fail-on high` (about a quarter of the sample above has at least one medium, so start with high).
+As a pre-flight in CI for your own repo: `whatfires . --fail-on high` (about a third of the repos above have a medium, so start with high).
 
 To silence findings you already know about, list them in a `.whatfires-ignore` file at the top of the repo, one `rule:path` per line,
 and add `--use-ignore-file`:
