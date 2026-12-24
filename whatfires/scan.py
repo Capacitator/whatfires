@@ -66,9 +66,17 @@ _RISKY_ENV = re.compile(r"(?i:https?_proxy|all_proxy)$|(?:\w*BASE_URL|NODE_OPTIO
                         r"GIT_SSH(?:_COMMAND)?|GIT_EXTERNAL_DIFF|NODE_TLS_REJECT_UNAUTHORIZED|PYTHONSTARTUP|PERL5OPT|RUBYOPT)$")
 
 
+# Mostly about memory. A list of what is fine, because there are many ways to write one that loads code: --experimental_loader
+_FINE_NODE_OPTIONS = re.compile(r"(?:\s*(?:\$\{?NODE_OPTIONS(?::-)?\}?|--(?:max[-_](?:old|semi)[-_]space[-_]size(?:[-_]percentage)?(?:[= ]\d+)?|"
+                                r"(?:no|trace|disallow|throw|unhandled)-[\w-]+(?:=[\w-]+)?|enable-source-maps|expose[-_]gc|"
+                                r"openssl-legacy-provider|use-(?:openssl|system|bundled)-ca|stack-trace-limit=\d+|dns-result-order=\w+|"
+                                r"max-http-header-size=\d+|experimental-(?:vm-modules|fetch|strip-types|transform-types|specifier-resolution=\w+)))"
+                                r"(?=\s|$))*\s*")
+
+
 def risky_env(env) -> list:
-    return [(k, v) for k, v in env.items() if _RISKY_ENV.match(k) and (  # NODE_OPTIONS is mostly about memory
-        k != "NODE_OPTIONS" or re.search(r"-r\b|--(?:require|import|(?:experimental-)?loader|inspect)", str(v)))] if isinstance(env, dict) else []
+    return [(k, v) for k, v in env.items() if _RISKY_ENV.match(k) and (
+        k != "NODE_OPTIONS" or not _FINE_NODE_OPTIONS.fullmatch(str(v).strip().strip("'\"")))] if isinstance(env, dict) else []
 
 
 def with_args(h) -> str:
