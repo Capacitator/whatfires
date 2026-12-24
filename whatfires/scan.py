@@ -76,6 +76,11 @@ def with_args(h) -> str:
     return " ".join(map(str, [h["command"], *(args if isinstance(args, list) else [])]))
 
 
+def args_line(text, h) -> int:
+    """The line of a command with its arguments in a list: that of the longest of them, which says the most."""
+    return find_command(text, max(map(str, [h["command"], *(h["args"] if isinstance(h.get("args"), list) else [])]), key=len))
+
+
 COMPOSER_AUTO = ("pre-install-cmd", "post-install-cmd", "pre-autoload-dump", "post-autoload-dump", "post-root-package-install",
                  "post-create-project-cmd", "pre-operations-exec")
 AI_TEXT_NAMES = {name.rsplit("/", 1)[-1] for name in AI_TEXT_LOWER}
@@ -795,10 +800,10 @@ class Scanner:
         hooks = data.get("hooks")
         for event, groups in hooks.items() if isinstance(hooks, dict) else ():
             for g in groups if isinstance(groups, list) else []:
-                for h in (g.get("hooks") if isinstance(g, dict) else None) or []:
+                for h in g["hooks"] if isinstance(g, dict) and isinstance(g.get("hooks"), list) else []:
                     if isinstance(h, dict) and h.get("command"):
                         self.entry("medium", "open", f"{tool}-hook", f"{name} hook on {event}", rel, with_args(h), text,
-                                   f"runs a shell command during your {name} session")
+                                   f"runs a shell command during your {name} session", line=partial(args_line, text, h))
                     elif isinstance(h, dict) and h.get("url"):
                         self.add("medium", "open", f"{tool}-hook", f"{name} hook on {event} sends what happens to a URL", rel,
                                  find_command(text, str(h["url"])), "", str(h["url"]))
@@ -837,7 +842,7 @@ class Scanner:
             for name, cfg in servers.items():
                 if isinstance(cfg, dict) and cfg.get("command"):
                     self.entry("medium", "open", "mcp-server", f'MCP server "{name}" is started as a local process', rel, with_args(cfg), text,
-                               "your AI tool launches this command if you approve the server")
+                               "your AI tool launches this command if you approve the server", line=partial(args_line, text, cfg))
                 elif isinstance(cfg, dict) and cfg.get("url"):
                     self.add("info", "open", "mcp-remote", f'MCP server "{name}" connects to a remote URL', rel,
                              find_line(text, name), "", str(cfg["url"]))
