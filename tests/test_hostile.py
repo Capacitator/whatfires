@@ -263,6 +263,29 @@ class Hostile(unittest.TestCase):
                     self.assertIn("pipes it", str(analyze_text(text + CURL)))
         self.assertLess(time.time() - t, 40)
 
+    def test_spellings_of_the_same_command(self):
+        for want, commands in {
+            "encoded PowerShell": ("powershell -e SQBFAFgA", "pwsh -NoP -W Hidden -ec SQBFAFgA", "powershell.exe /enc SQBFAFgA",
+                                   "powershell \u2013EncodedCommand 'SQBFAFgA'", "powershell -enc $x", "powershell a; powershell -e SQBFAFgA"),
+            "decodes hidden data and runs": ("echo Y3VybA== | base64 -d | sh", "exec(base64.b64decode('eA=='))", "eval(atob('eA=='))",
+                                             "exec(compile(zlib.decompress(x), 'a', 'exec'))", "eval(Buffer.from(s, 'base64').toString())",
+                                             "exec(__import__('base64').b64decode(x))"),
+            "credential": ("cat ~/.ssh/id_rsa", "cp $HOME/.ssh/id_ed25519 x", "open(home + '/id_rsa')", "type %USERPROFILE%\\.ssh\\id_rsa",
+                           "'Local Extension Settings/nkbihfbeogaeaoehlefnkodbefgppgknn'"),
+        }.items():
+            for command in commands:
+                with self.subTest(command):
+                    self.assertIn(want, str([why for sev, why in analyze_text(command) if sev == "high"]))
+
+    def test_harmless_commands_that_look_alike(self):
+        # each of these was called high in a popular repository
+        for command in ("apt-cache madison powershell | tr -d ' ' | grep -E '^7'", "powershell.exe\" -e \"ansible_shell_type=cmd\"",
+                        "powershell -Encoding utf8 -File x.ps1", "make prefetch https://x.example/a | sh", "libcurl | bash",
+                        "The names id_rsa and .env are refused", "import { MetaMaskConnector } from 'wagmi/connectors/metaMask'",
+                        "cat ~/.ssh/id_rsa.pub", "base64 -d a.b64 > a.png", "exec(open('version.py').read())"):
+            with self.subTest(command):
+                self.assertNotIn("high", [sev for sev, _ in analyze_text(command)])
+
     def test_wrong_json_types_do_not_crash(self):
         for name, body in {
             ".vscode/tasks.json": '{"tasks": 5}',

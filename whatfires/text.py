@@ -94,7 +94,10 @@ COMMAND_RULES = [
     (("curl", "wget"), rf"(?:\b(?:ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|\beval)\s+(?:-\w+\s+)*{_SUBST}|"
      r"(?:\b(?:ba|z|da|k)?sh|bash|zsh|source|\.)\s+<\(\s*(?:curl|wget)\b",
      "high", "downloads from the network and runs it through a shell substitution"),
-    (("powershell",), (r"powershell", r"\s-(?:e|enc|encodedcommand)\b"),
+    # -e, -ec, -enc ... -encodedcommand, also with "/" or a long dash, then something that can be the command. Not
+    # -Encoding, and not the -e of a program later on the line.
+    (("powershell", "pwsh"), r"(?:powershell|pwsh)(?:(?!powershell|pwsh)[^|;&])*?\s[-/\u2013\u2014\u2015]e(?:c|n(?:c(?:o(?:d(?:e(?:d\w*)?)?)?)?)?)?"
+     r"\s+['\"]?(?!\w+=\w)(?=[a-z0-9+/=]{4}|[$(%])",
      "high", "runs an encoded PowerShell command"),
     (("crontab", "launch", "schtasks", "systemctl", "currentversion"),
      r"\b(?:crontab|launchctl|schtasks|systemctl\s+enable)\b|LaunchAgents|LaunchDaemons|CurrentVersion\\Run",
@@ -102,11 +105,17 @@ COMMAND_RULES = [
     (("rm",), r"\brm\s+(?:-[a-z-]+\s+){0,4}?-(?:(?=[a-z]*r)[a-z]+|-recursive)\s+(?:-[a-z-]+\s+){0,4}['\"]?(?:~|\$HOME\b|\$\{HOME\}|/)"
      r"(?:/\*|['\"]?/?\*?['\"]?(?=\s|$|[;&|)]))",
      "high", "recursively deletes your home or root folder"),
-    (("",), r"(?:\.ssh/(?:id_|config|authorized)|id_rsa|id_ed25519|\.aws/credentials|\.netrc|Keychains|Login Data|"
-     r"cookies\.sqlite|wallet\.dat|metamask|Application Support/Exodus|\.config/gcloud/(?:credentials|application_default))",
+    (("",), r"(?:\.ssh[/\\]+(?:id_(?!\w+\.pub)|config|authorized)|(?<=[/\\\"'`])id_(?:rsa|ed25519)\b(?!\.pub)|\.aws[/\\]+credentials|\.netrc|Keychains|Login Data|"
+     # the last two are how the MetaMask wallet is stored: Chrome names extensions by id
+     r"cookies\.sqlite|wallet\.dat|Application Support/Exodus|Local Extension Settings|nkbihfbeogaeaoehlefnkodbefgppgknn|\.config/gcloud/(?:credentials|application_default))",
      "high", "reads credential, browser or crypto-wallet locations"),
     (_FETCH[:-1], (rf"\b(?:{'|'.join(_FETCH[:-1])})\b", r"https?://"),
      "medium", "downloads something from the network"),
+    (("base64",), (r"base64\s+(?:-d|--decode|-D)\b", rf"\|\s*{_VIA}(?:{_SHELLS})\b"),
+     "high", "decodes hidden data and runs it"),
+    (("eval", "exec", "function"), r"\b(?:eval|exec|new\s+Function)\s*\(\s*(?:compile\s*\(\s*)?(?:(?:base64|zlib|marshal|codecs)\.|atob\s*\(|"
+     r"Buffer\.from\s*\([^()]*(?:base64|hex)|__import__\s*\(\s*['\"](?:base64|zlib|marshal|codecs))",
+     "high", "decodes hidden data and runs it"),
     (("base64", "b64", "atob"),
      r"base64\s+(?:-d|--decode|-D)\b|\batob\(|Buffer\.from\((?:(?!Buffer\.from\()[^)])*base64|b64decode|FromBase64String",
      "medium", "decodes base64 data (often used to hide a payload)"),
@@ -116,7 +125,7 @@ COMMAND_RULES = [
     (("http",), r"https?://(?!(?:127|10|0)\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.)\d{1,3}(?:\.\d{1,3}){3}",
      "medium", "talks to a raw IP address instead of a domain name"),
     (("sudo",), r"\b(?-i:sudo)\b", "medium", "asks for root (sudo)"),
-    (("chmod",), r"\bchmod\s+\+?[0-7]*x", "medium", "makes a file executable and likely runs it"),
+    (("chmod",), r"\bchmod\s+\+?[0-7]*x", "medium", "makes a file executable, often to run it next"),
     (("nohup", "disown", "setsid", "&"), r"\b(?:nohup|disown|setsid)\b|(?<!&)&\s*$", "medium", "starts a process in the background"),
 ]
 COMMAND_RULES = [(words, [re.compile(rx, re.I) for rx in ((rxs,) if isinstance(rxs, str) else rxs)], sev, why)
@@ -147,7 +156,8 @@ def analyze_text(text: str) -> list:
     lines = [ln for ln in dict.fromkeys(lines) if ln.strip()]
     for words, rxs, sev, why in COMMAND_RULES:
         if any(w in low for w in words) and any(_in_order(rxs, ln) for ln in lines):
-            out.append((sev, why))
+            if (sev, why) not in out:
+                out.append((sev, why))
     if _URL.search(text) and any(h in low for h in _THROWAWAY):
         out.append(("medium", "uses a throw-away hosting, paste or webhook domain"))
     return out
