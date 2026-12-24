@@ -30,8 +30,9 @@ RUN_HOOKS = ("prestart", "start", "poststart", "predev", "dev", "prebuild", "bui
              "pretest", "test", "posttest", "serve", "preserve", "watch", "prepack", "postpack")
 
 CONFIG_NAMES = re.compile(
-    r"^(?:next|vite|webpack|rollup|jest|babel|tailwind|postcss|eslint|prettier|nuxt|svelte|astro|gulpfile|Gruntfile|"
-    r"craco|metro|vue|karma|cypress|playwright|vitest|tsup|esbuild|truffle|hardhat|rspack)[\w.-]*\.(?:c|m)?[jt]s$|"
+    r"^(?:(?:webpack|rollup|jest|babel|tailwind|karma|esbuild|gulpfile|gruntfile)[\w.-]*|"
+    r"(?:next|vite|postcss|eslint|prettier|nuxt|svelte|astro|craco|metro|vue|cypress|playwright|vitest|tsup|truffle|hardhat|rspack)"
+    r"[\w.-]*config[\w.-]*)(?<!\.d)(?<!\.test)(?<!\.spec)\.(?:c|m)?[jt]s$|"
     r"^(?:\.eslintrc|\.prettierrc|\.babelrc)\.(?:c|m)?js$", re.I)
 
 # A package.json dependency that npm does not take from the registry. "user/repo" is short for GitHub.
@@ -57,6 +58,7 @@ DISGUISE_MAGIC = {
 AI_TEXT_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules", ".windsurfrules",
                  ".github/copilot-instructions.md")
 AI_TEXT_LOWER = {name.lower() for name in AI_TEXT_FILES}
+AI_TEXT_NAMES = {name.rsplit("/", 1)[-1] for name in AI_TEXT_LOWER}
 # Always suspicious: bidi controls and Unicode "tag" characters. Zero-width characters only count
 # when they sit between plain ASCII (emoji and Indic scripts use them legitimately).
 INVISIBLE = re.compile("[\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]|(?<=[\x20-\x7e])[\u200b-\u200d\u2060\u2062\u2063](?=[\x20-\x7e])")
@@ -336,7 +338,7 @@ class Scanner:
                         try:  # CLAUDE.md -> AGENTS.md inside the repo is a common, harmless setup
                             tgt = p.resolve()
                             tgt.relative_to(self.root)
-                            if tgt.is_file() and tgt.name.lower() in AI_TEXT_LOWER:
+                            if tgt.is_file() and tgt.name.lower() in AI_TEXT_NAMES:
                                 continue
                         except (ValueError, OSError, RuntimeError):
                             pass
@@ -878,6 +880,8 @@ class Scanner:
             why, sev = hidden, "high"
         elif "runs an encoded PowerShell command" in names:
             why, sev = ["runs an encoded PowerShell command"], "high"
+        elif "decodes hidden data and runs it" in names:
+            why, sev = ["decodes hidden data and runs it"], "high"
         elif "decodes base64 data (often used to hide a payload)" in names and \
                 "evaluates a string as code" in names:
             why, sev = ["decodes base64 data and evaluates it as code"], "high"
@@ -904,7 +908,8 @@ class Scanner:
             for key in ("runner", "rustc-wrapper", "rustc-workspace-wrapper", "rustc", "linker"):
                 m = re.search(rf"^[^#\n]*?(?<![\w-]){key}[\"']?\s*=.*$", text, re.M)
                 if m:
-                    self.add("medium", "build", "cargo-config", f"cargo config sets {key}", rel, find_line(text, key), "", m.group(0).strip())
+                    here = key != "linker" or re.search(r"[/\\]", m.group(0).split("=", 1)[1])  # `linker = "clang"` is common
+                    self.add("medium" if here else "info", "build", "cargo-config", f"cargo config sets {key}", rel, find_line(text, key), "", m.group(0).strip())
 
     def disguised(self, rel, ext):
         head = self.head(self.root / rel, 600)
@@ -914,7 +919,9 @@ class Scanner:
         if head.startswith(b"version https://git-lfs.github.com/spec"):
             return  # Git LFS pointer file, not a disguised payload
         printable = sum(1 for b in head if 32 <= b < 127 or b in (9, 10, 13))
-        in_tests = bool(re.search(r"(?:^|/)(?:tests?|spec|fixtures?|testdata|__tests__)/", rel.lower()))
+        if len(head) < 64 and not re.search(rb"[(;={]|\bimport\b", head):
+            return  # an empty file or a placeholder, no room for a payload
+        in_tests = bool(re.search(r"(?:^|/)(?:(?:[\w-]+-)?tests?|specs?|fixtures?|testdata|__\w+__)/", rel.lower()))
         if printable / len(head) >= 0.95:
             self.add("medium" if in_tests else "high", "build", "disguised-file", f"{ext} file is really plain text/code", rel, 0,
                      "a real font/image/media file starts with binary magic bytes; this one does not "

@@ -327,6 +327,13 @@ class Hostile(unittest.TestCase):
                 r = scan({"a.js": "a\n" * 9 + "x = '%s'" % base64.b64encode(data).decode()})
                 self.assertEqual([f.severity for f in r.findings], ["medium" if name == "code" else "info"])
 
+    def test_placeholder_images_and_types_are_not_code(self):
+        self.assertEqual(scan({"a.png": "\n", "b.png": "placeholder image", "vue-shims.d.ts": "exec(atob(''))", "vite.test.ts": "x"}).findings, [])
+        self.assertEqual(rules(scan({"a.png": "require('./b')"}), "high"), {"disguised-file"})
+        self.assertEqual(rules(scan({"vite.config.dev.ts": "exec(atob(''))"}), "high"), {"toolconfig"})
+        r = scan({".cargo/config.toml": '[target.x]\nlinker = "clang"\n', "b/.cargo/config.toml": '[target.x]\nlinker = "./x.sh"\n'})
+        self.assertEqual({(f.path, f.severity) for f in r.findings}, {(".cargo/config.toml", "info"), ("b/.cargo/config.toml", "medium")})
+
     def test_wrong_json_types_do_not_crash(self):
         for name, body in {
             ".vscode/tasks.json": '{"tasks": 5}',
