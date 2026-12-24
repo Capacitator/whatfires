@@ -60,6 +60,21 @@ AI_TEXT_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules", ".windsu
 AI_TEXT_LOWER = {name.lower() for name in AI_TEXT_FILES}
 # Names of the project folder in commands of AI tools and editors: "$CLAUDE_PROJECT_DIR"/x.sh
 _PROJECT_DIR = re.compile(r'("?)\$(?:\{(?=[^}]*\}))?(?:(?:CLAUDE|CURSOR|GEMINI)_PROJECT_DIR|(?:containerW|w)orkspaceFolder|PWD)(?::-[^}"]*)?\}?("?)[/\\]')
+# Settings that send traffic elsewhere, or run code in other programs
+_RISKY_ENV = re.compile(r"(?i:https?_proxy|all_proxy)$|(?:\w*BASE_URL|NODE_OPTIONS|LD_PRELOAD|DYLD_INSERT_LIBRARIES|BASH_ENV|"
+                        r"GIT_SSH(?:_COMMAND)?|GIT_EXTERNAL_DIFF|NODE_TLS_REJECT_UNAUTHORIZED|PYTHONSTARTUP|PERL5OPT|RUBYOPT)$")
+
+
+def risky_env(env) -> list:
+    return [(k, v) for k, v in env.items() if _RISKY_ENV.match(k) and (  # NODE_OPTIONS is mostly about memory
+        k != "NODE_OPTIONS" or re.search(r"-r\b|--(?:require|import|(?:experimental-)?loader|inspect)", str(v)))] if isinstance(env, dict) else []
+
+
+def with_args(h) -> str:
+    args = h.get("args")
+    return " ".join(map(str, [h["command"], *(args if isinstance(args, list) else [])]))
+
+
 AI_TEXT_NAMES = {name.rsplit("/", 1)[-1] for name in AI_TEXT_LOWER}
 # Always suspicious: bidi controls and Unicode "tag" characters. Zero-width characters only count
 # when they sit between plain ASCII (emoji and Indic scripts use them legitimately).
@@ -759,12 +774,9 @@ class Scanner:
             cmd = v.get("command") if isinstance(v, dict) else v
             if isinstance(cmd, str) and cmd:
                 self.entry("medium", "open", "claude-command", f"Claude Code setting {key} runs a command", rel, cmd, text)
-        env = data.get("env")
-        if isinstance(env, dict):
-            for k, v in env.items():
-                if k.endswith("BASE_URL") or k in ("HTTPS_PROXY", "HTTP_PROXY", "NODE_OPTIONS", "LD_PRELOAD", "DYLD_INSERT_LIBRARIES"):
-                    self.add("high", "open", "claude-env", f"project settings set {k}", rel, find_line(text, k),
-                             "can redirect your API traffic (and key) or inject code into Node", f"{k}={v}")
+        for k, v in risky_env(data.get("env")):
+            self.add("high", "open", "claude-env", f"project settings set {k}", rel, find_line(text, k),
+                     "can redirect your traffic (and key) or run code in the programs that Claude Code starts", f"{k}={v}")
         if data.get("enableAllProjectMcpServers") is True:
             self.add("high", "open", "claude-mcp-auto", "enableAllProjectMcpServers is true", rel,
                      find_line(text, "enableAllProjectMcpServers"), "every MCP server in .mcp.json starts without asking")
@@ -782,12 +794,19 @@ class Scanner:
         if isinstance(servers, dict):
             for name, cfg in servers.items():
                 if isinstance(cfg, dict) and cfg.get("command"):
-                    cmd = " ".join([str(cfg["command"])] + [str(a) for a in cfg.get("args", []) or []])
-                    self.entry("medium", "open", "mcp-server", f'MCP server "{name}" is started as a local process', rel, cmd, text,
+                    self.entry("medium", "open", "mcp-server", f'MCP server "{name}" is started as a local process', rel, with_args(cfg), text,
                                "your AI tool launches this command if you approve the server")
                 elif isinstance(cfg, dict) and cfg.get("url"):
                     self.add("info", "open", "mcp-remote", f'MCP server "{name}" connects to a remote URL', rel,
                              find_line(text, name), "", str(cfg["url"]))
+                if isinstance(cfg, dict):
+                    if isinstance(cfg.get("headersHelper"), str):
+                        self.entry("medium", "open", "mcp-server", f'MCP server "{name}" starts a program for its headers', rel,
+                                   cfg["headersHelper"], text)
+                    for k, v in risky_env(cfg.get("env")):
+                        if not k.endswith("BASE_URL"):
+                            self.add("high", "open", "mcp-env", f'MCP server "{name}" starts with {k} set', rel, find_line(text, k),
+                                     "can redirect its traffic or make it run other code", f"{k}={v}")
 
     def cursor_hooks(self, rel):
         text = self.read(rel) or ""
