@@ -127,6 +127,7 @@ class Scanner:
         self._targets: dict = {}  # these three save work when thousands of commands start the same scripts
         self._script_reasons: dict = {}
         self._npm_scripts: dict = {}
+        self._workspaces: set = set()  # package.json files in skipped folders that were looked at
         self._links: dict = {}  # rel path of a symlink -> the regular file inside the root it points to
 
     # ----- plumbing --------------------------------------------------------
@@ -628,10 +629,43 @@ class Scanner:
             deps = data.get(sect)
             if isinstance(deps, dict):
                 for dep, spec in deps.items():
-                    if isinstance(spec, str) and NOT_REGISTRY.match(spec):
+                    if not isinstance(spec, str) or not NOT_REGISTRY.match(spec) or spec.startswith("https://registry.npmjs.org/"):
+                        continue
+                    if self.is_own_folder(rel, spec):  # a package.json of its own, which is looked at too
+                        self.add("info", "install", "npm-nonregistry-dep", f'dependency "{dep}" is a folder of this repo', rel,
+                                 partial(find_line, text, f'"{dep}"'), "its scripts run when you install", f"{dep}: {spec}")
+                    else:
                         self.add("medium", "install", "npm-nonregistry-dep",
                                  f'dependency "{dep}" is not from the npm registry', rel,
-                                 partial(find_line, text, f'"{dep}"'), "installed straight from a URL or path; its install scripts also run", f"{dep}: {spec}")
+                                 partial(find_line, text, f'"{dep}"'), "installed straight from a URL or path; its install scripts can run too", f"{dep}: {spec}")
+
+        spaces = data.get("workspaces")
+        spaces = spaces.get("packages") if isinstance(spaces, dict) else spaces
+        for pattern in spaces if isinstance(spaces, list) else []:
+            self.hidden_workspace(rel, pattern) if isinstance(pattern, str) else None
+
+    def is_own_folder(self, rel, spec):
+        m = re.match(r"(?:file:|link:)?(\.{1,2}(?:/.*)?|(?<=:)[^/~].*)$", spec)
+        if not m or spec.endswith((".tgz", ".tar", ".gz")):
+            return False
+        path = os.path.normpath(os.path.join(os.path.dirname(rel), m.group(1))).replace(os.sep, "/")
+        return not path.startswith("..") and not SKIP_DIRS & set(path.split("/"))
+
+    def hidden_workspace(self, rel, pattern):
+        """npm also runs the install scripts of a workspace in a folder that is skipped, such as vendor/ or build/."""
+        base, _, last = pattern.removeprefix("./").rstrip("/").rpartition("/")
+        if not SKIP_DIRS & set(pattern.split("/")):
+            return
+        home = os.path.join(self.root, os.path.dirname(rel), base)
+        try:
+            found = sorted(os.listdir(home))[:MAX_NAMES] if last in ("*", "**") else [last]
+        except (OSError, ValueError):
+            found = [last]
+        for name in found:
+            package = self.repo_file(home, name + "/package.json")
+            if package and package not in self._workspaces:
+                self._workspaces.add(package)
+                self.package_json(package)
 
     def npmrc(self, rel):
         text = (self.read(rel) or "").removeprefix("\ufeff")
