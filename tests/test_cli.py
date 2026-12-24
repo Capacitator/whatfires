@@ -1,4 +1,4 @@
-"""How the command line behaves next to pipes, Ctrl-C and terminals without colour."""
+"""How the command line behaves next to pipes, Ctrl-C and terminals without colour, and what a long name can fake."""
 import contextlib
 import io
 import json
@@ -55,6 +55,21 @@ class CommandLine(unittest.TestCase):
 
     def test_windows_console_without_colour(self):
         self.assertIn(cli._windows_colour(), (True, False))  # must not fail, also not without a console
+
+    def test_a_long_command_is_shown_until_a_visible_cut(self):
+        self.task("a", "echo " + "x" * 100 + "; make evil " + "y" * 200)
+        text = self.show()
+        self.assertIn("; make evil", text)
+        self.assertIn("y…\n", text)
+
+    def test_a_name_cannot_fake_a_line_of_the_report(self):
+        self.task("a" + " " * 60 + "Result: 0 high", "make")
+        self.assertNotIn("   Result", self.show())
+
+    def test_hidden_findings_are_not_nothing(self):
+        self.task("a", "make")
+        self.assertIn("No findings at or above high severity.", self.show("--min", "high"))
+        self.assertNotIn("Nothing in this folder", self.show("--min", "high"))
 
 
 if __name__ == "__main__":

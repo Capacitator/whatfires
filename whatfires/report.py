@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import textwrap
 
 from .model import Report, SEV_RANK, WHEN_LABEL, WHEN_ORDER
@@ -13,6 +14,11 @@ TAG = {"high": "HIGH  ", "medium": "MEDIUM", "info": "info  "}
 
 def render_json(report: Report) -> str:
     return json.dumps(report.to_dict(), indent=2, ensure_ascii=False)
+
+
+def _one_line(text: str) -> str:
+    """Without long gaps: with 60 spaces in a name, the rest of it is on the next line of the terminal, like a line of ours."""
+    return re.sub(r"\s{3,}", " [...] ", text)
 
 
 def _verdict(report: Report) -> str:
@@ -58,6 +64,8 @@ def render_text(report: Report, color: bool = False, min_severity: str = "info")
         out.append("Every finding is listed in .whatfires-ignore.")
     elif not shown and report.ignored:
         out.append(f"Nothing else at or above {min_severity} severity; some findings were left out by .whatfires-ignore.")
+    elif not shown and report.findings:
+        out.append(f"No findings at or above {min_severity} severity.")
     elif not shown:
         out.append(c("green", "Nothing in this folder runs by itself on open, install or build that this tool knows about."))
         out.append(c("dim", "That is not a guarantee: it only checks the places listed in docs/WHAT-IT-CHECKS.md."))
@@ -67,14 +75,15 @@ def render_text(report: Report, color: bool = False, min_severity: str = "info")
             continue
         out.append(c("bold", f"Runs {WHEN_LABEL[when]}"))
         for f in group:
-            loc = f"{f.path}:{f.line}" if f.line else f.path
-            out.append(f"  {c(f.severity, TAG[f.severity])} {f.title}")
+            loc = _one_line(f"{f.path}:{f.line}" if f.line else f.path)
+            out.append(f"  {c(f.severity, TAG[f.severity])} {_one_line(f.title)}")
             out.append(f"         {c('dim', loc)}")
             if f.detail:
                 for ln in textwrap.wrap(f.detail, 88):
                     out.append(f"         {ln}")
             if f.snippet:
-                out.append(f"         {c('dim', '> ' + f.snippet[:86])}")
+                for i in range(0, len(f.snippet), 86):
+                    out.append(f"         {c('dim', ('  ' if i else '> ') + f.snippet[i:i + 86])}")
         out.append("")
     for n in report.notes:
         out.append(c("dim", f"note: {n}"))
