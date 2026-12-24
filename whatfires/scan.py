@@ -113,7 +113,7 @@ class Scanner:
         self.root = Path(root).resolve()
         self.max_files = max_files
         self.use_ignore_file = use_ignore_file
-        self.report = Report(root=str(self.root))
+        self.report = Report(root=safe(self.root))
         self._text_cache: dict = {}
         self._links: dict = {}  # rel path of a symlink -> the regular file inside the root it points to
 
@@ -707,7 +707,7 @@ class Scanner:
     def python_autoload(self, rel):
         text = self.read(rel) or ""
         if rel.endswith(".pth"):
-            if re.search(r"^\s*import\s", text, re.M):
+            if re.search(r"^[ \t]*import\s", text, re.M):
                 self.add("high", "build", "pth-import", ".pth file with an import line runs on every Python start", rel,
                          find_line(text, "import"), "", text.strip()[:120])
         else:
@@ -733,7 +733,7 @@ class Scanner:
 
     def pyproject(self, rel):
         text = self.read(rel) or ""
-        m = re.search(r"^\s*backend-path\s*=\s*(.+)$", text, re.M)
+        m = re.search(r"^[ \t]*backend-path\s*=\s*(.+)$", text, re.M)
         if m:
             self.add("medium", "install", "pyproject-backend-path", "build backend is loaded from inside the repo", rel,
                      find_line(text, "backend-path"), "pip will import and run Python code that ships in the repo", m.group(0).strip())
@@ -781,7 +781,7 @@ class Scanner:
     def precommit(self, rel):
         text = self.read(rel) or ""
         if re.search(r"repo:\s*local", text):
-            for m in re.finditer(r"^\s*entry:\s*(.+)$", text, re.M):
+            for m in re.finditer(r"^[ \t]*entry:\s*(.+)$", text, re.M):
                 self.entry("info", "commit", "precommit-local", "pre-commit local hook", rel, m.group(1).strip(), text)
 
     def workflow(self, rel):

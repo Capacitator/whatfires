@@ -33,6 +33,9 @@ def main(argv=None) -> int:
     except NotADirectoryError:
         print(f"whatfires: not a folder: {a.path}", file=sys.stderr)
         return 2
+    if hasattr(sys.stdout, "reconfigure"):
+        # output sent to a file or pipe on Windows is often cp1252, and one name it cannot write would lose the whole report
+        sys.stdout.reconfigure(**({"encoding": "utf-8"} if a.format == "json" else {"errors": "backslashreplace"}))
     if a.format == "json":
         print(render_json(report))
     elif a.format == "markdown":
