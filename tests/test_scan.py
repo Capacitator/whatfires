@@ -255,6 +255,8 @@ class NpmTests(unittest.TestCase):
                     "https://registry.npmjs.org@evil.example/", "https://registry.npmjs.org\t.evil.example/"):
             with self.subTest(url):
                 self.assertIn("npmrc-registry", rules(scan({".npmrc": f"registry={url}\n"})))
+        self.assertIn("pip-index", rules(scan({"Pipfile": '[[source]]\nurl = "https://pypi.org.evil.example/simple"\n'})))
+        self.assertEqual(scan({"Pipfile": '[[source]]\nurl = "https://pypi.org/simple"\n'}).findings, [])
 
     def test_custom_registry(self):
         r = scan({".npmrc": "registry=https://evil.example/\n"})
@@ -425,6 +427,20 @@ class OtherTests(unittest.TestCase):
     def test_pip_index_and_url(self):
         r = scan({"requirements.txt": "--extra-index-url https://x.example/simple\nrequests\ngit+https://x.example/a.git\n"})
         self.assertEqual(rules(r), {"pip-index", "pip-url-dep"})
+
+    def test_pip_url_and_index_spellings(self):
+        for line in ("a @ git+https://x.example/a.git", "a[b,c]@https://x.example/a.zip", "hg+https://x.example/a",
+                     "--editable=git+https://x.example/a.git", '-e "git+https://x.example/a.git"',
+                     "-r https://x.example/r.txt", "-i https://pypi.org/simple -e git+https://x.example/a.git"):
+            with self.subTest(line):
+                self.assertEqual(rules(scan({"requirements.txt": line + "\n"})), {"pip-url-dep"})
+        for line in ("-ihttps://x.example/simple", "--index-url=https://pypi.org.x.example/simple", "--pypi-url https://x.example",
+                     "--extra-index https://x.example", "\ufeff-i https://x.example", "-i https://pypi.org/simple -f https://x.example",
+                     "--index-url https://pypi.org/simple --extra-index-url https://x.example/simple"):
+            with self.subTest(line):
+                self.assertEqual(rules(scan({"requirements.txt": line + "\n"})), {"pip-index"})
+        self.assertEqual(scan({"requirements.txt": "--index-url https://pypi.org/simple\n-i https://pypi.org/simple\n"
+                               "a==1  # https://x.example\n-r base.txt  # -i https://x.example\n-e .\na @ file:///tmp/a\n"}).findings, [])
 
     def both_toml_readers(self):
         """Python 3.10 has no tomllib, so the plain-text reader must agree with it."""

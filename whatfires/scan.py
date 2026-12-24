@@ -37,6 +37,14 @@ CONFIG_NAMES = re.compile(
 NOT_REGISTRY = re.compile(r"git\+|git://|https?://|ssh://|[\w.-]+@[\w.-]+:|(?:github|gitlab|bitbucket|gist|file|link):|"
                           r"\.{0,2}/|~/|[\w.-]+/[\w.-]+(?:#|$)", re.I)
 
+PYPI = ("pypi.org", "pypi.python.org")
+# Both spellings of a dependency from a URL: "git+https://..." and "name[extra] @ https://...". Not file: ones, which
+# `pip freeze` writes in some setups.
+PIP_URL = re.compile(r"(?:(?:-[erc]|--(?:editable|requirement|constraint))[\s=]*)?(?:[\w.-]+\s*(?:\[[^\]]*\]\s*)?@\s*)?"
+                     r"['\"]?(?:(?:git|hg|svn|bzr)\+[a-z]|https?://|git://)", re.I)
+# Options that say where packages come from. One line can hold several, and pip takes short forms such as --extra-index.
+PIP_INDEX = re.compile(r"(?:^|(?<=\s))(--(?:i|py|ex|f|t)[a-z-]*|-[if])[\s=]*(\S*)")
+
 DISGUISE_MAGIC = {
     ".png": (b"\x89PNG",), ".jpg": (b"\xff\xd8",), ".jpeg": (b"\xff\xd8",), ".gif": (b"GIF8",),
     ".ico": (b"\x00\x00\x01\x00", b"\x00\x00\x02\x00", b"\x89PNG"), ".webp": (b"RIFF",),
@@ -669,15 +677,16 @@ class Scanner:
         if rel.lower().endswith("pipfile"):
             for n, line in enumerate(text.splitlines(), 1):
                 m = re.match(r"\s*url\s*=\s*['\"]([^'\"]+)", line)
-                if m and not m.group(1).startswith("https://pypi.org"):
+                if m and host(m.group(1)) not in PYPI:
                     self.add("medium", "install", "pip-index", "Pipfile uses another package index", rel, n,
                              "packages may come from a server the repo chose", line.strip())
-        for n, line in enumerate(text.splitlines(), 1):
-            s = line.strip()
-            if re.match(r"--(?:extra-)?index-url|-i\s|--find-links|-f\s|--trusted-host", s):
+        for n, line in enumerate(text.removeprefix("\ufeff").splitlines(), 1):
+            s = re.sub(r"(?:^|\s)#.*", "", line).strip()
+            opts = PIP_INDEX.findall(s) if s.startswith("-") else []
+            if any(name.startswith(("--f", "--t", "-f")) or host(value) not in PYPI for name, value in opts):
                 self.add("medium", "install", "pip-index", "pip is pointed at another package index", rel, n,
                          "packages may come from a server the repo chose", s)
-            elif re.match(r"(?:git\+|https?://|-e\s+(?:git\+|https?://))", s):
+            elif PIP_URL.match(PIP_INDEX.sub("", s).strip() if opts else s):
                 self.add("medium", "install", "pip-url-dep", "dependency installed from a URL", rel, n,
                          "its setup.py runs on install", s)
 
