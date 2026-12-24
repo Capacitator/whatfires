@@ -1,16 +1,16 @@
 # whatfires
 
-**English** · [Español](docs/README.es.md)
+**English** · [Español](https://github.com/Capacitator/whatfires/blob/main/docs/README.es.md)
 
 **See what a repo will run when you open it, install it or build it. Before you do.**
 
-![whatfires output on the demo repo](docs/demo.svg)
+![whatfires output on the demo repo](https://raw.githubusercontent.com/Capacitator/whatfires/main/docs/demo.svg)
 
 You got a "coding test" from a recruiter, or you cloned a project from a tutorial. Before you press
 *Trust* in VS Code, run `npm install`, or start an AI coding agent in the folder, run:
 
 ```bash
-pip install git+https://github.com/Capacitator/whatfires     # or just run it from a checkout:
+pipx install git+https://github.com/Capacitator/whatfires    # or just run it from a checkout:
 whatfires .                       # python3 -m whatfires /path/to/repo
 ```
 
@@ -41,11 +41,11 @@ Opening a folder is no longer a safe act:
 
 Existing tools mostly scan *packages* from a registry (e.g. [GuardDog](https://github.com/DataDog/guarddog)).
 `whatfires` looks at *the folder you just cloned* and answers one question in plain words: **what runs, and when?**
-More background and how the idea was chosen: [docs/EVIDENCE.md](docs/EVIDENCE.md).
+More background and how the idea was chosen: [docs/EVIDENCE.md](https://github.com/Capacitator/whatfires/blob/main/docs/EVIDENCE.md).
 
 ## What it looks like
 
-Output (abridged) on the harmless demo repo in [`examples/fake-interview-repo`](examples/fake-interview-repo)
+Output (abridged) on the harmless demo repo in [`examples/fake-interview-repo`](https://github.com/Capacitator/whatfires/tree/main/examples/fake-interview-repo)
 (every URL there is `.invalid` or a documentation IP, and nothing in it is ever executed):
 
 ```text
@@ -73,7 +73,7 @@ Claude Code settings and hooks, MCP configs (Claude, Cursor, VS Code), AI instru
 hidden comments), `.envrc`, mise hooks, `setup.py`, `.pth` files, pip index overrides, pre-commit/Husky,
 Cargo configs, `.gitmodules`, fake font/image files that are really text, code hidden after long runs of spaces,
 and active hooks or exec options inside a copied `.git` folder.
-Full list with severities: [docs/WHAT-IT-CHECKS.md](docs/WHAT-IT-CHECKS.md).
+Full list with severities: [docs/WHAT-IT-CHECKS.md](https://github.com/Capacitator/whatfires/blob/main/docs/WHAT-IT-CHECKS.md).
 
 ## How noisy is it?
 
@@ -85,7 +85,7 @@ I ran it on 168 well-known open-source repos that happened to be cloned on one m
 | **medium** | 38 (mostly git dependencies, custom registries, devcontainer or hook configs) |
 | info or nothing | 129 |
 
-That is one person's disk, not a benchmark, and the list is not published. How it was measured is in [docs/NOISE-SAMPLE.md](docs/NOISE-SAMPLE.md). Run `python3 tools/sample_run.py <your clones>` to measure it on your own.
+That is one person's disk, not a benchmark, and the list is not published. How it was measured is in [docs/NOISE-SAMPLE.md](https://github.com/Capacitator/whatfires/blob/main/docs/NOISE-SAMPLE.md). Run `python3 tools/sample_run.py <your clones>` to measure it on your own.
 It says nothing about how much real malware it catches: I did not download any. The tests use synthetic files
 built from the *techniques* in public reports, plus hostile-input tests (huge files, symlinks, escape codes, bad JSON).
 If you have a safe sample or a report with file contents, an issue or PR is very welcome.
@@ -128,7 +128,7 @@ python3 -m unittest discover -s tests -v
 python3 tools/render_svg.py examples/fake-interview-repo docs/demo.svg   # regenerate the picture
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). New detectors are the best contribution, and the ones in
-[docs/GOOD-FIRST-ISSUES.md](docs/GOOD-FIRST-ISSUES.md) are a good place to start.
+See [CONTRIBUTING.md](https://github.com/Capacitator/whatfires/blob/main/CONTRIBUTING.md). New detectors are the best contribution, and the ones in
+[docs/GOOD-FIRST-ISSUES.md](https://github.com/Capacitator/whatfires/blob/main/docs/GOOD-FIRST-ISSUES.md) are a good place to start.
 
 MIT licensed.

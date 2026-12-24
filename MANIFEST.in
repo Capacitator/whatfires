@@ -1,0 +1,3 @@
+# The demo repo and the tests are full of hostile-looking text on purpose. Package scanners rate it, so it stays on GitHub.
+prune examples
+prune tests

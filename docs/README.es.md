@@ -10,7 +10,7 @@ Te han enviado una «prueba de programación» de un reclutador, o has clonado u
 *Confiar* en VS Code, ejecutar `npm install` o iniciar un agente de programación con IA en la carpeta, ejecuta:
 
 ```bash
-pip install git+https://github.com/Capacitator/whatfires     # or just run it from a checkout:
+pipx install git+https://github.com/Capacitator/whatfires    # or just run it from a checkout:
 whatfires .                       # python3 -m whatfires /path/to/repo
 ```
 
