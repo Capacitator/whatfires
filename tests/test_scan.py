@@ -653,6 +653,15 @@ class OtherTests(unittest.TestCase):
         symlink(os.path.join("..", "g"), os.path.join(root, ".git", "config"))
         self.assertEqual(rules(Scanner(root).run()), {"git-config-exec", "symlink"})
 
+    def test_committed_git_folder_without_config_file(self):
+        bad, head = "[core]\n\tfsmonitor = ./x\n", "ref: refs/heads/main\n"
+        for files in ({"a/HEAD": head, "a/commondir": "../c", "a/config.worktree": bad},
+                      {"a/HEAD": head, "a/objects/.keep": "", "a/refs/.keep": "", "a/config.worktree": bad}):
+            with self.subTest(list(files)[1]):
+                self.assertEqual([(f.rule, f.severity) for f in scan(files).findings], [("git-config-exec", "high")])
+        r = scan({"a/HEAD": head, "a/objects/.keep": "", "a/refs/.keep": "", "a/hooks/pre-commit": "x"})
+        self.assertEqual([(f.path, f.severity) for f in r.findings], [("a/hooks/pre-commit", "medium")])
+
     def test_git_hooks_behind_symlinks(self):
         root = make({".git/config": "", ".git/hooks/a.sample": "", "tools/x": "#!/bin/sh\n"})
         symlink(os.path.join("..", "..", "tools", "x"), os.path.join(root, ".git", "hooks", "pre-commit"))
