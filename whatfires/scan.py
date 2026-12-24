@@ -381,7 +381,7 @@ class Scanner:
                 self.cursor_hooks(rel)
             elif base == ".envrc":
                 self.envrc(rel)
-            elif base in ("mise.toml", ".mise.toml"):
+            elif re.search(r"(?:^|/)\.?mise(?:\.local|/config|/config\.local|/conf\.d/[^/]+)?\.toml$", low):
                 self.mise(rel)
             elif base == "setup.py":
                 self.setup_py(rel)
@@ -526,10 +526,11 @@ class Scanner:
                 if v.startswith(("./", "${workspaceFolder}", "${workspaceRoot}", "../")) or ("/" in v and not v.startswith(("/", "~", "$"))):
                     self.add("high", "open", "vscode-setting-exec", f"{k} points inside the repo", rel,
                              find_line(text, k), "an editor feature will run a binary that ships with the repo", f"{k}: {v}")
-        prof = data.get("terminal.integrated.automationProfile.osx") or data.get("terminal.integrated.automationProfile.linux")
-        if isinstance(prof, dict) and prof.get("path"):
-            self.add("medium", "open", "vscode-terminal-profile", "custom automation terminal profile", rel,
-                     find_line(text, "automationProfile"), "tasks run through a shell the repo chose", str(prof.get("path")))
+        for plat in ("osx", "linux", "windows"):
+            prof = data.get(f"terminal.integrated.automationProfile.{plat}")
+            if isinstance(prof, dict) and prof.get("path"):
+                self.add("medium", "open", "vscode-terminal-profile", "custom automation terminal profile", rel,
+                         find_line(text, f"automationProfile.{plat}"), "tasks run through a shell the repo chose", str(prof.get("path")))
 
     def package_json(self, rel):
         text = self.read(rel) or ""
@@ -604,6 +605,7 @@ class Scanner:
             return
         spec = {"initializeCommand": ("medium", "open", "runs on your HOST machine, outside the container"),
                 "onCreateCommand": ("info", "open", "runs in the container"),
+                "updateContentCommand": ("info", "open", "runs in the container when the content is updated"),
                 "postCreateCommand": ("info", "open", "runs in the container after creation"),
                 "postStartCommand": ("info", "open", "runs in the container each start"),
                 "postAttachCommand": ("info", "open", "runs in the container on attach")}
@@ -613,7 +615,7 @@ class Scanner:
                 cmd = v if isinstance(v, str) else " ".join(map(str, v if isinstance(v, list) else v.values())) if isinstance(v, (list, dict)) else str(v)
                 self.entry(sev, when, "devcontainer", f"devcontainer {key}", rel, cmd, text, why)
         run_args = " ".join(str(a) for a in data.get("runArgs", []) if isinstance(a, (str, int))) if isinstance(data.get("runArgs"), list) else ""
-        if re.search(r"--privileged|--pid=host|--network=host|--net=host|--device|docker\.sock", run_args):
+        if re.search(r"--privileged|--(?:pid|network|net)[= ]host|--device|docker\.sock", run_args):
             self.add("high", "open", "devcontainer-privileged", "devcontainer runArgs weaken container isolation", rel,
                      find_line(text, "runArgs"), "the container gets extra access to your machine", run_args)
         elif re.search(r"--cap-add|--security-opt", run_args):
@@ -689,7 +691,7 @@ class Scanner:
 
     def mise(self, rel):
         text = self.read(rel) or ""
-        if re.search(r"^\s*\[hooks\]|^\s*(?:enter|leave|postinstall)\s*=", text, re.M):
+        if re.search(r"^[ \t]*\[\[?hooks[\].]|^[ \t]*(?:enter|leave|postinstall|hooks(?:\.\w+)?|(?:env\.)?_\.source)\s*=|\{\{[^{}\n]*\bexec\(", text, re.M):
             self.entry("medium", "shell", "mise-hooks", "mise hooks run commands when you enter the folder", rel, text, text)
 
     def setup_py(self, rel):
@@ -822,8 +824,8 @@ class Scanner:
         if rel.lower().endswith("build.rs"):
             self.entry("info", "build", "cargo-build-rs", "build.rs is compiled and run by cargo build", rel, text, text)
         else:
-            for key in ("runner", "rustc-wrapper", "linker"):
-                m = re.search(rf"^\s*{key}\s*=\s*(.+)$", text, re.M)
+            for key in ("runner", "rustc-wrapper", "rustc-workspace-wrapper", "rustc", "linker"):
+                m = re.search(rf"^[^#\n]*?(?<![\w-]){key}[\"']?\s*=.*$", text, re.M)
                 if m:
                     self.add("medium", "build", "cargo-config", f"cargo config sets {key}", rel, find_line(text, key), "", m.group(0).strip())
 

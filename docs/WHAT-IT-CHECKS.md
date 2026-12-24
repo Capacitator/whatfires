@@ -25,7 +25,7 @@ File names are matched without looking at upper/lower case: on macOS and Windows
 | `.cursor/hooks.json` commands | open | medium, escalated by command and by the script it runs |
 | `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.gemini/settings.json` | open | medium for local-process servers, info for remote URLs |
 | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*`, `.claude/commands`, copilot instructions | open | high: invisible Unicode; medium: hidden HTML comments with commands, risky commands |
-| `.envrc` (direnv), `mise.toml` hooks | shell | info / medium |
+| `.envrc` (direnv), `mise.toml` hooks, `_.source` and `exec()` | shell | info / medium |
 | `setup.py` | install | info; escalated by content |
 | `.pth` with `import`, `sitecustomize.py`, `usercustomize.py` | build | high / medium |
 | `requirements*.txt`, `Pipfile` index overrides and URL dependencies | install | medium |
@@ -51,6 +51,9 @@ base64 decoding, `eval`/`new Function`/`iex`, raw IP URLs, `sudo`, `chmod +x`, b
 throw-away hosts (paste sites, webhooks, tunnels). See `COMMAND_RULES` in `whatfires/text.py`.
 
 ## Not covered (yet)
+
+Folders called `node_modules`, `vendor`, `third_party`, `dist`, `build`, `target`, `Pods`, `venv`, `.venv`, `site-packages`, `.next`, `.tox`
+and other caches are skipped, unless an auto-run command starts a file in one of them.
 
 Other GitHub Actions problems (they run on GitHub, not on you): `workflow_run`, script injection through a pull request
 title, a checkout hidden in a reusable workflow, a script or an `env:` variable. Dockerfiles, Gradle/Maven build files, Go `generate`,
