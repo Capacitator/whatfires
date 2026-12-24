@@ -969,9 +969,10 @@ class Scanner:
 
     def hidden_lines(self, rel):
         text = self.read(rel, report_large=False)
-        if not text or text.count("\n") < 5:  # one-line files are minified, not "appended" payloads
+        if not text:
             return
-        found = sorted(long_hidden_lines(text), key=lambda f: -SEV_RANK[f[1]])  # the worst one, or the first of those
+        minified = text.count("\n") < 5  # there, a blob is nothing special
+        found = sorted(long_hidden_lines(text, blobs=not minified), key=lambda f: -SEV_RANK[f[1]])  # the worst one, or the first of those
         for n, sev, why in found[:1]:
             self.add(sev, "build", "hidden-code", why, rel, n, "")
 

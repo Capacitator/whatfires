@@ -207,14 +207,15 @@ def analyze_text(text: str) -> list:
 
 
 _RUN_WS = re.compile(r"[ \t]{80,}")
-_TAIL_CODE = re.compile(r"require|eval|exec|child_process|import |https?:|fetch|base64|Function|system|curl|spawn|atob|process\.|os\.|subprocess|__import__")
+_TAIL_CODE = re.compile(r"require|eval|exec|child_process|(?<!@)import |https?:|fetch|base64|Function|system|curl|spawn|atob|process\.|os\.|subprocess|__import__")
 
 
 # In a comment or inside a string a gap is mostly alignment, so there a word such as "fetch" or "https:" is not enough.
 _CODE = re.compile(r"\b(?:require|eval|exec\w*|fetch|atob|Function|spawn\w*|system|import)\s*\(|child_process|__import__|process\.|base64")
 _STRING = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|`(?:[^`\\]|\\.)*`")
-# Characters that show nothing. Eight in a row can hold data: a worm (GlassWorm, 2025) hid its whole program like this.
-SHOWS_NOTHING = re.compile("[\u200b-\u200d\u2060-\u2064\ufe00-\ufe0f\u3164\uffa0\U000e0000-\U000e01ef]{8,}")
+# Characters that show nothing and can hold data. A worm (GlassWorm, 2025) hid its whole program like this. The flag of
+# England has six of them in a row, and some websites mark translated texts with 20 to 50 zero-width ones.
+SHOWS_NOTHING = re.compile("[\ufe00-\ufe0f\U000e0000-\U000e01ef]{8,}|[\u200b-\u200d\u2060-\u2064\u3164\uffa0]{16,}")
 _BLOB = re.compile(r"[A-Za-z0-9+/=]{1500,}")
 _ESCAPED = re.compile(r"\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4}))")
 
@@ -249,7 +250,9 @@ def long_hidden_lines(text: str, blobs: bool = True):
         if len(line) > 90 and _hides_code(line):
             yield n, "high", "code hidden after a long run of spaces/tabs (scrolls off screen)"
         elif not line.isascii() and SHOWS_NOTHING.search(line):
-            yield n, "high", "a long run of characters that show nothing, which can hold a hidden program"
+            m = SHOWS_NOTHING.search(line)
+            yield n, "high" if m.group()[0] >= "\ufe00" and m.group()[0] != "\uffa0" or len(m.group()) > 99 else "medium", \
+                "a long run of characters that show nothing, which can hold a hidden program"
         elif blobs and len(line) > 2000 and not line.lstrip().startswith(("{", "[", "<")):
             if _BLOB.search(line) or line.count("\\x") > 200 or line.count("\\u") > 200:
                 yield (n, "medium", "huge encoded blob on a single line, and it is text again when decoded") if _holds_text(line) else (

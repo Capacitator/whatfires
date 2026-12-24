@@ -315,16 +315,20 @@ class Hostile(unittest.TestCase):
         carrier = "".join(chr(0xE0100 + ord(c)) for c in evil)
         for line in ("x = 1;%s%s", "%s%s", "let s = '%s'; %s", "/* don't */%s%s; /* won't */", "* 2%s; %s", "`%s${%s}`"):
             with self.subTest(line):
-                self.assertEqual(rules(scan({"a.js": "a\n" * 9 + line % (gap, evil)}), "high"), {"hidden-code"})
+                self.assertEqual(rules(scan({"a.js": line % (gap, evil)}), "high"), {"hidden-code"})
         for name in ("a.js", "a.py", "AGENTS.md"):
             with self.subTest(name):
                 r = scan({name: "a\n" * 9 + "s(`%s`)\n" % carrier})
                 self.assertEqual([(f.severity, f.line) for f in r.findings], [("high", 10)])
+        for text, want in (("\u200b\u200c" * 60, ["high"]), ("\u200b\u200c" * 20, ["medium"]), ("\U0001f3f4\U000e0067\U000e0062\U000e0065"
+                                                                                       "\U000e006e\U000e0067\U000e007f" * 9, [])):
+            self.assertEqual([f.severity for f in scan({"a.js": "s(`%s`)\n" % text}).findings], want)
 
     def test_alignment_and_data_are_not_hidden_code(self):
         gap = " " * 120
         for line in ("    want = 'a link%shttps://x.example/',", "     * @param string $x%sHow to fetch it, see os.path or https://x.example",
-                     "%sreturn importantValue;", "x = 1;%s// see the import notes"):
+                     "%sreturn importantValue;", "x = 1;%s// see the import notes",
+                     "  2  @layer a {%s|  3  @import './theme.css';"):
             with self.subTest(line):
                 self.assertEqual(rules(scan({"a.js": "a\n" * 9 + line % gap}), "high"), set())
         blobs = {"image": bytes(range(256)) * 9, "source map": b'{"version":3,"sources":["a.js"]}' * 60, "svg": b"<svg xmlns='http://x'>" * 90,
