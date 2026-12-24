@@ -24,7 +24,7 @@ def _windows_colour() -> bool:
 
 
 def _wants_colour() -> bool:
-    return sys.stdout.isatty() and not os.environ.get("NO_COLOR") and (os.name != "nt" or _windows_colour())
+    return sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb" and (os.name != "nt" or _windows_colour())
 
 
 def _show(text: str) -> None:
@@ -32,13 +32,16 @@ def _show(text: str) -> None:
         sys.stdout.write(text)
         sys.stdout.flush()
     except OSError as e:
-        if e.errno not in (errno.EPIPE, errno.EINVAL):
-            raise
         # `... | head` has seen enough. Without this line, Python complains about it again when it ends.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        if e.errno not in (errno.EPIPE, errno.EINVAL):
+            print(f"whatfires: cannot write the output: {e.strerror}", file=sys.stderr)
+            raise SystemExit(2)
 
 
 def main(argv=None) -> int:
+    if sys.stdout is None:  # `whatfires >&-`
+        sys.stdout = open(os.devnull, "w")
     try:
         return _main(argv)
     except KeyboardInterrupt:
@@ -69,6 +72,9 @@ def _main(argv) -> int:
     except NotADirectoryError:
         print(f"whatfires: not a folder: {a.path}", file=sys.stderr)
         return 2
+    except (OSError, ValueError, RuntimeError) as e:  # the current folder was deleted, a name with 5,000 letters, a loop of links
+        print(f"whatfires: cannot open {a.path[:200]}: {getattr(e, 'strerror', None) or e}", file=sys.stderr)
+        return 2
     if hasattr(sys.stdout, "reconfigure"):
         # output sent to a file or pipe on Windows is often cp1252, and one name it cannot write would lose the whole report
         sys.stdout.reconfigure(**({"encoding": "utf-8"} if a.format == "json" else {"errors": "backslashreplace"}))
@@ -77,7 +83,7 @@ def _main(argv) -> int:
     elif a.format == "markdown":
         text = render_markdown(report, min_severity=a.min_sev)
     else:
-        text = render_text(report, color=not a.no_color and (a.color or _wants_colour()), min_severity=a.min_sev)
+        text = render_text(report, color=not a.no_color and (_wants_colour() or a.color), min_severity=a.min_sev)
     _show(text + "\n")
     if a.fail_on and any(SEV_RANK[f.severity] >= SEV_RANK[a.fail_on] for f in report.findings):
         return 1

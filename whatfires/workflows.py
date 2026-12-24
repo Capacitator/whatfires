@@ -32,7 +32,7 @@ _GATE = re.compile(r"label|author_association|github\.actor|pull_request\.user\.
                    r"head\.repo\.full_name|github\.triggering_actor", re.I)
 _PERMISSION_CHECK = re.compile(r"check-(?:user-|actor-)?permission|getCollaboratorPermissionLevel|"
                                r"collaborators/[^\n]{0,200}/permission", re.I)
-_SECRET = re.compile(r"\bsecrets\s*(?:\.\s*(?!GITHUB_TOKEN\b)\w|\[)|^\s*secrets\s*:\s*inherit", re.M)
+_SECRET = re.compile(r"\bsecrets\s*(?:\.\s*(?!GITHUB_TOKEN\b)\w|\[)|\btoJSON\s*\(\s*secrets\b|^\s*secrets\s*:\s*inherit", re.M)
 
 
 def _indent(line: str) -> int:

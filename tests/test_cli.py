@@ -48,10 +48,22 @@ class CommandLine(unittest.TestCase):
     def test_colour_only_where_it_shows(self):
         for tty, name, windows, no_color, want in ((True, "posix", None, "", True), (True, "posix", None, "1", False), (False, "posix", None, "", False),
                                                    (True, "nt", True, "", True), (True, "nt", False, "", False)):
-            with self.subTest(tty=tty, name=name, windows=windows, no_color=no_color), mock.patch.dict(os.environ, NO_COLOR=no_color), \
+            with self.subTest(tty=tty, name=name, windows=windows, no_color=no_color), mock.patch.dict(os.environ, NO_COLOR=no_color, TERM="xterm"), \
                     mock.patch.object(cli.sys, "stdout", mock.Mock(isatty=lambda: tty)), mock.patch.object(cli.os, "name", name), \
                     mock.patch.object(cli, "_windows_colour", lambda: windows):
                 self.assertEqual(cli._wants_colour(), want)
+
+    @unittest.skipUnless(os.path.exists("/dev/full"), "Linux only")
+    def test_output_that_goes_nowhere_and_folders_that_cannot_be_opened(self):
+        def run(sh):
+            p = subprocess.run(["sh", "-c", sh.replace("RUN", "PYTHONPATH='%s' '%s' -m whatfires" % (ROOT, sys.executable))], cwd=self.d, capture_output=True, text=True)
+            self.assertNotIn("Traceback", p.stderr)
+            return p.returncode, p.stderr
+        self.assertEqual(run("RUN . >&-"), (0, ""))
+        self.assertEqual(run("RUN . >/dev/full"), (2, "whatfires: cannot write the output: No space left on device\n"))
+        self.assertEqual(run("mkdir gone && cd gone && rmdir ../gone && RUN .")[0], 2)
+        self.assertEqual(run("ln -s loop loop; RUN loop")[0], 2)
+        self.assertEqual(run("RUN " + "x" * 5000)[0], 2)
 
     def test_windows_console_without_colour(self):
         self.assertIn(cli._windows_colour(), (True, False))  # must not fail, also not without a console

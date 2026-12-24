@@ -85,6 +85,7 @@ class MustFlag(unittest.TestCase):
         text = BAD.replace("jobs:\n", "permissions: read-all\njobs:\n  other:\n    runs-on: x\n    env:\n      A: ${{ secrets.A }}\n    steps: []\n")
         self.medium(text)
         self.high(text.replace("jobs:\n", "env:\n  B: ${{ secrets.B }}\njobs:\n"))
+        self.high(text.replace("jobs:\n", "env:\n  B: ${{ toJSON(secrets) }}\njobs:\n"))
         self.high(text.replace("npm test\n", "npm test\n        env:\n          C: ${{ secrets.C }}\n"))
 
     def test_same_repo_check_with_a_way_around_it_is_still_reported(self):
