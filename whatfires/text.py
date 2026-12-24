@@ -91,6 +91,7 @@ def clip(s: str, width: int = 140) -> str:
 
 # --- command analysis -----------------------------------------------------
 
+_DELETES_HOME = "recursively deletes your home or root folder"
 _SHELLS = r"(?:ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|iex|invoke-expression|powershell|pwsh"
 _THROWAWAY = (
     "pastebin.com", "paste.ee", "bit.ly", "tinyurl.com", "is.gd", "ngrok",
@@ -123,8 +124,8 @@ COMMAND_RULES = [
      r"\b(?:crontab|launchctl|schtasks|systemctl\s+enable)\b|LaunchAgents|LaunchDaemons|CurrentVersion\\Run",
      "high", "installs something that survives a reboot (persistence)"),
     (("rm",), r"\brm\s+(?:-[a-z-]+\s+){0,4}?-(?:(?=[a-z]*r)[a-z]+|-recursive)\s+(?:-[a-z-]+\s+){0,4}['\"]?(?:~|\$HOME\b|\$\{HOME\}|/)"
-     r"(?:/\*|['\"]?/?\*?['\"]?(?=\s|$|[;&|)]))",
-     "high", "recursively deletes your home or root folder"),
+     r"(?:/\*|['\"]?/?\*?['\"]?(?=\s|$|[;&|),\]`]))",
+     "high", _DELETES_HOME),
     (("",), r"(?:\.ssh[/\\]+(?:id_(?!\w+\.pub)|config|authorized)|(?<=[/\\\"'`])id_(?:rsa|ed25519)\b(?!\.pub)|\.aws[/\\]+credentials|\.netrc|Keychains|Login Data|"
      # the last two are how the MetaMask wallet is stored: Chrome names extensions by id
      r"cookies\.sqlite|wallet\.dat|Application Support/Exodus|Local Extension Settings|nkbihfbeogaeaoehlefnkodbefgppgknn|\.config/gcloud/(?:credentials|application_default))",
@@ -190,8 +191,20 @@ def _in_order(rxs, line):
     return True
 
 
-def analyze_text(text: str) -> list:
-    """Return [(severity, reason)] for a command line or a script body. Deduplicated."""
+# "rm -rf /" that is only looked for, as in a hook that keeps an AI agent from running it
+_LOOKS_FOR = re.compile(r"(?:\bgrep\b|[=!]=|=~)[^;&|$`]*")
+_CALLS = re.compile(r"(?i:exec|spawn|system|popen|run|call|check_output|shell|eval)\w*\s*[(`]|\$`|%x|^\s*[`!]")
+
+
+def _only_named(line: str, path: str) -> bool:
+    if path.lower().endswith((".js", ".cjs", ".mjs", ".ts", ".py", ".rb", ".php")):
+        return not _CALLS.search(line)
+    return path.lower().endswith((".sh", ".bash", ".zsh")) and not re.search(r"\brm\b", _LOOKS_FOR.sub("", line))
+
+
+def analyze_text(text: str, path: str = "") -> list:
+    """Return [(severity, reason)] for a command line, or for the script at `path`. Deduplicated."""
+    text = without_comments(text, path)
     out, low = [], text.lower()
     lines = text.split("\n")
     if "\\\n" in text or "\\\r\n" in text:  # a command can go on after a backslash; keep the separate lines too
@@ -199,6 +212,8 @@ def analyze_text(text: str) -> list:
     lines = [ln for ln in dict.fromkeys(lines) if ln.strip()]
     for words, rxs, sev, why in COMMAND_RULES:
         if any(w in low for w in words) and any(_in_order(rxs, ln) for ln in lines):
+            if why is _DELETES_HOME and all(_only_named(ln, path) for ln in lines if _in_order(rxs, ln)):
+                sev, why = "medium", "names a command that would delete your home or root folder"
             if (sev, why) not in out:
                 out.append((sev, why))
     if _URL.search(text) and any(h in low for h in _THROWAWAY):

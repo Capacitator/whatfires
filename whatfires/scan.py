@@ -18,7 +18,7 @@ except ImportError:  # Python 3.10
     tomllib = None
 
 from .model import Finding, Report, SEV_RANK
-from .text import MAX_READ, SHOWS_NOTHING, analyze_text, clip, find_command, find_key, find_line, line_at, load_jsonc, long_hidden_lines, safe, without_comments
+from .text import MAX_READ, SHOWS_NOTHING, analyze_text, clip, find_command, find_key, find_line, line_at, load_jsonc, long_hidden_lines, safe
 from .workflows import risky_checkouts
 
 SKIP_DIRS = {"node_modules", ".git", ".hg", ".svn", "venv", ".venv", "__pycache__", "target",
@@ -244,7 +244,7 @@ class Scanner:
                 if target not in self._script_reasons:
                     body = self.read(target)
                     self._script_reasons[target] = body and [(sv, f"{target}: {w}") for sv, w in
-                                                             analyze_text(without_comments(body, target)) + [
+                                                             analyze_text(body, target) + [
                         (sv, w) for _, sv, w in long_hidden_lines(body, blobs=False)]]
                 if self._script_reasons[target] is not None:
                     reasons += self._script_reasons[target]
@@ -871,7 +871,7 @@ class Scanner:
 
     def setup_py(self, rel):
         text = self.read(rel) or ""
-        reasons = analyze_text(without_comments(text, rel)) + [(sv, w) for _, sv, w in long_hidden_lines(text, blobs=False)]
+        reasons = analyze_text(text, rel) + [(sv, w) for _, sv, w in long_hidden_lines(text, blobs=False)]
         sev = "info"
         for s, _ in reasons:
             if SEV_RANK[s] > SEV_RANK[sev]:
@@ -970,7 +970,7 @@ class Scanner:
         """Scripts the user has to choose to run. Quiet on purpose: `curl | sh` in an install
         script is normal, so only things that look like hiding or stealing are reported."""
         text = self.read(rel) or ""
-        names = {w for _, w in analyze_text(without_comments(text, rel))}
+        names = {w for _, w in analyze_text(text, rel)}
         hidden = [(sv, w) for _, sv, w in long_hidden_lines(text, blobs=False)]
         net = any(w.startswith("downloads") for w in names)
         why, sev = [], None

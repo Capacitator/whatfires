@@ -294,6 +294,15 @@ class Hostile(unittest.TestCase):
                 self.assertEqual([f.severity for f in r.findings], ["info"])
         self.assertEqual(rules(scan({"setup.py": "# %s\nsetup()\n" % CURL}), "high"), set())
 
+    def test_a_hook_that_blocks_a_command_does_not_run_it(self):
+        for name, text, want in (
+                ("a.py", "BAD = ['rm -rf /', 'rm -rf ~']\n", "medium"), ("a.js", "if (cmd === 'rm -rf /') process.exit(2)", "medium"),
+                ("a.sh", "if echo \"$c\" | grep -q 'rm -rf /'; then exit 2; fi", "medium"), ("a.sh", '[ "$c" = x ] || [[ $c == "rm -rf ~" ]]', "medium"),
+                ("a.py", "subprocess.run('rm -rf ~', shell=True)", "high"), ("a.js", "await $`rm -rf ~`", "high"), ("a.sh", "grep x y; rm -rf ~", "high"),
+                ("a.sh", "[ $a == b ] && rm -rf ~", "high"), ("a.sh", "grep $(rm -rf ~)", "high"), ("a.sh", "rm -rf ~", "high"), ("a", "rm -rf ~", "high")):
+            with self.subTest(text):
+                self.assertEqual([sev for sev, why in analyze_text(text, name) if "home" in why], [want])
+
     def test_looking_for_the_line_of_a_command_is_fast(self):
         text = '{"scripts": {"a": "' + "a" * 300 + '", "postinstall": "' + "\\u0061" * 199 + '\\\\\\"b"}}'
         t = time.time()
