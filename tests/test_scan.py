@@ -363,6 +363,18 @@ class NpmTests(unittest.TestCase):
                 self.assertEqual(scan({".yarnrc.yml": line + "\n"}).worst(), "high")
 
 
+class OtherBuildToolTests(unittest.TestCase):
+    def test_composer_scripts(self):
+        text = json.dumps({"scripts": {
+            "post-install-cmd": ["@a", "App\\Setup::run", "@composer dump", "@putenv X=1"], "a": ["@b", "@a"], "b": "@php x.php",
+            "post-autoload-dump": CURL, "test": CURL, "pre-install-cmd": 5}}, indent=1)
+        r = scan({"composer.json": text, "x.php": "<?php eval(base64_decode($x));"})
+        self.assertEqual([(f.rule, f.severity, f.when, f.snippet) for f in r.findings],
+                         [("composer-script", "high", "install", CURL), ("composer-script", "medium", "install", "php x.php")])
+        for text in ("[]", '{"scripts": []}', '{"scripts": {"post-install-cmd": [[], null, "@"]}}'):
+            self.assertEqual(len(scan({"composer.json": text}).findings), text == "[]", text)
+
+
 class AiToolTests(unittest.TestCase):
     def test_binding_gyp_runs_on_install_without_any_script(self):
         gyp = "{'targets': [{'target_name': 'x', 'actions': [{'action_name': 'a', 'inputs': [], 'outputs': ['o'], 'action': ['sh', '-c', '%s']}]}]}"

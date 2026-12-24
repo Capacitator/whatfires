@@ -75,6 +75,8 @@ def with_args(h) -> str:
     return " ".join(map(str, [h["command"], *(args if isinstance(args, list) else [])]))
 
 
+COMPOSER_AUTO = ("pre-install-cmd", "post-install-cmd", "pre-autoload-dump", "post-autoload-dump", "post-root-package-install",
+                 "post-create-project-cmd", "pre-operations-exec")
 AI_TEXT_NAMES = {name.rsplit("/", 1)[-1] for name in AI_TEXT_LOWER}
 # Always suspicious: bidi controls and Unicode "tag" characters. Zero-width characters only count
 # when they sit between plain ASCII (emoji and Indic scripts use them legitimately).
@@ -495,6 +497,8 @@ class Scanner:
                 self.gitmodules(rel)
             elif base in ("build.rs",) or low.endswith(".cargo/config.toml") or low.endswith(".cargo/config"):
                 self.cargo(rel)
+            elif base == "composer.json":
+                self.composer(rel)
             elif base in ("makefile", "gnumakefile"):
                 self.generic_script(rel, "build", "makefile", "Makefile")
             elif base in ("conftest.py",):
@@ -964,11 +968,11 @@ class Scanner:
         script is normal, so only things that look like hiding or stealing are reported."""
         text = self.read(rel) or ""
         names = {w for _, w in analyze_text(without_comments(text, rel))}
-        hidden = [w for _, _, w in long_hidden_lines(text, blobs=False)]
+        hidden = [(sv, w) for _, sv, w in long_hidden_lines(text, blobs=False)]
         net = any(w.startswith("downloads") for w in names)
         why, sev = [], None
         if hidden:
-            why, sev = hidden, "high"
+            why, sev = [w for _, w in hidden], max((sv for sv, _ in hidden), key=SEV_RANK.get)
         elif "runs an encoded PowerShell command" in names:
             why, sev = ["runs an encoded PowerShell command"], "high"
         elif "decodes hidden data and runs it" in names:
@@ -983,6 +987,26 @@ class Scanner:
             self.add(sev, when, rule, f"{title} looks risky", rel, 0, "; ".join(why))
         elif rule == "husky":
             self.add("info", when, rule, title, rel, 0, "runs on git commit once Husky is installed (npm install)")
+
+    def composer(self, rel):
+        text = self.read(rel) or ""
+        data = self.js(rel, text)
+        scripts = data.get("scripts") if data else None
+        for name in COMPOSER_AUTO if isinstance(scripts, dict) else ():
+            for cmd in self.composer_commands(scripts, name):
+                self.entry("info", "install", "composer-script", f'composer script "{name}" runs during composer install', rel, cmd, text)
+
+    def composer_commands(self, scripts, name):
+        """The shell commands of a script and of the scripts it calls with "@name". Others are PHP functions."""
+        names, out = [name], []
+        for n in names:  # grows
+            body = scripts.get(n)
+            for cmd in body if isinstance(body, list) else [body]:
+                if isinstance(cmd, str) and cmd.startswith("@") and cmd[1:].split(" ")[0] in scripts:
+                    names += [cmd[1:].split(" ")[0]] if cmd[1:].split(" ")[0] not in names else []
+                elif isinstance(cmd, str) and not re.fullmatch(r"[\w\\]+(?:::\w+)?", cmd) and (cmd[:1] != "@" or cmd.startswith("@php ")):
+                    out.append(cmd.removeprefix("@"))
+        return list(dict.fromkeys(out))
 
     def gitmodules(self, rel):
         for n, _, key, val, shown in git_settings(self.read(rel) or ""):

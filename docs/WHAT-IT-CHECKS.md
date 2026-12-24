@@ -13,6 +13,7 @@ File names are matched without looking at upper/lower case: on macOS and Windows
 | `package.json` `preinstall/install/postinstall/prepare`, `dependencies` (npm), `pnpm:devPreinstall` | install | info; escalated by what the command (and the script file it runs) does |
 | `package.json` git/URL/file dependencies, also `user/repo` (GitHub) and `peerDependencies` | install | medium |
 | `package.json` start/dev/build/test | build | only if risky |
+| `composer.json` scripts for install and autoload events | install | info; escalated by command and by the script it runs |
 | `.npmrc` custom registry or exec-style options | install | medium |
 | `.yarnrc.yml` `yarnPath` | install | info for `.yarn/releases/yarn-*`, high otherwise |
 | `.yarnrc` `yarn-path` (Yarn 1) | install | info for `.yarn/releases/yarn-*`, high otherwise |
