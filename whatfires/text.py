@@ -216,13 +216,17 @@ def _in_order(rxs, line):
 
 
 # "rm -rf /" that is only looked for, as in a hook that keeps an AI agent from running it
-_LOOKS_FOR = re.compile(r"(?:\bgrep\b|[=!]=|=~)[^;&|$`]*")
+_LOOKS_FOR = re.compile(r"\bgrep\b(?:\"[^\"$`]*\"|'[^']*'|[^;&|$`(<\"'])*|(?:[=!]=|=~)\s*(?:\"[^\"$`]*\"|'[^']*'|\S+)")
 _CALLS = re.compile(r"(?i:exec|spawn|system|popen|run|call|check_output|shell|eval)\w{0,20}\s{0,5}[(`]|\$`|%x|^\s*[`!]")
 
 
-def _only_named(line: str, path: str) -> bool:
+_KEPT_FOR_LATER = re.compile(r"\s*(?:(?:const|let|var|export)\s+)*[\w.$]+\s*(?::\s*\w+\s*)?=\s*\w?[\"'`]")
+_STARTS_PROGRAMS = re.compile(r"subprocess|child_process|\bos\b.*\bsystem\b|\b(?:exec|spawn|popen|system|shell_exec)\w*\(|`", re.I)
+
+
+def _only_named(line: str, path: str, text: str) -> bool:
     if path.lower().endswith((".js", ".cjs", ".mjs", ".ts", ".py", ".rb", ".php")):
-        return not _CALLS.search(line)
+        return not _CALLS.search(line) and not (_KEPT_FOR_LATER.match(line) and _STARTS_PROGRAMS.search(text))
     return path.lower().endswith((".sh", ".bash", ".zsh")) and not re.search(r"\brm\b", _LOOKS_FOR.sub("", line))
 
 
@@ -243,7 +247,7 @@ def _analyze(text, path):
     lines = [ln for ln in dict.fromkeys(lines) if ln.strip()]
     for words, rxs, sev, why in COMMAND_RULES:
         if any(w in low for w in words) and any(_in_order(rxs, ln) for ln in lines):
-            if why is _DELETES_HOME and all(_only_named(ln, path) for ln in lines if _in_order(rxs, ln)):
+            if why is _DELETES_HOME and all(_only_named(ln, path, text) for ln in lines if _in_order(rxs, ln)):
                 sev, why = "medium", "names a command that would delete your home or root folder"
             if (sev, why) not in out:
                 out.append((sev, why))

@@ -324,7 +324,9 @@ class Hostile(unittest.TestCase):
                 ("a.py", "BAD = ['rm -rf /', 'rm -rf ~']\n", "medium"), ("a.js", "if (cmd === 'rm -rf /') process.exit(2)", "medium"),
                 ("a.sh", "if echo \"$c\" | grep -q 'rm -rf /'; then exit 2; fi", "medium"), ("a.sh", '[ "$c" = x ] || [[ $c == "rm -rf ~" ]]', "medium"),
                 ("a.py", "subprocess.run('rm -rf ~', shell=True)", "high"), ("a.js", "await $`rm -rf ~`", "high"), ("a.sh", "grep x y; rm -rf ~", "high"),
-                ("a.sh", "[ $a == b ] && rm -rf ~", "high"), ("a.sh", "grep $(rm -rf ~)", "high"), ("a.sh", "rm -rf ~", "high"), ("a", "rm -rf ~", "high")):
+                ("a.sh", "[ $a == b ] && rm -rf ~", "high"), ("a.sh", "grep $(rm -rf ~)", "high"), ("a.sh", "grep -q x <(rm -rf ~)", "high"),
+                ("a.sh", 'foo=="" rm -rf ~/', "high"), ("a.js", "const c = 'rm -rf ~/';\nchild_process.execSync(c)", "high"),
+                ("a.sh", "grep -E '(rm -rf ~)|x' a", "medium"), ("a.sh", "rm -rf ~", "high"), ("a", "rm -rf ~", "high")):
             with self.subTest(text):
                 self.assertEqual([sev for sev, why in analyze_text(text, name) if "home" in why], [want])
 
