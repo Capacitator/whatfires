@@ -719,6 +719,9 @@ class OtherTests(unittest.TestCase):
         r = scan(files)
         self.assertEqual([(f.rule, f.path, f.severity) for f in r.findings], [("git-config-exec", "docs/assets/config", "high")])
         self.assertEqual(r.findings[0].line, 5)
+        r = scan({**files, "docs/assets/hooks/pre-commit": "x", "docs/assets/hooks/update": "x"})
+        self.assertEqual([(f.title, f.severity) for f in r.findings if f.rule == "git-hook"],
+                         [("docs/assets/hooks/ has active git hooks: pre-commit, update", "medium")])
         files["docs/assets/config"] = "[core]\n\tbare = true\n"  # e.g. a test fixture: nothing to say
         self.assertEqual(scan(files).findings, [])
 
@@ -780,9 +783,11 @@ class OtherTests(unittest.TestCase):
         self.assertEqual([f.path for f in Scanner(root).run().findings], [".git/hooks/pre-commit"])
 
     def test_hooks_that_are_switched_off_are_fine(self):
-        for value in ("/dev/null", "NUL", "", '""'):
+        for value in ("/dev/null", "", '""'):
             with self.subTest(value):
                 self.assertEqual(scan({".git/config": "[core]\n\thooksPath = %s\n" % value}).findings, [])
+        # an ordinary folder on Linux and macOS
+        self.assertEqual(rules(scan({".git/config": "[core]\n\thooksPath = nul\n", "nul/pre-commit": "x"}), "high"), {"git-config-exec"})
 
     def test_harmless_git_config_is_quiet(self):
         # core.fsmonitor=true turns on the monitor that is part of git
