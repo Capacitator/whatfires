@@ -42,7 +42,6 @@ Abrir una carpeta ya no es un acto seguro:
   Esto ya está corregido, pero «la configuración del repositorio es de confianza» es un patrón que comparten todos los editores y agentes.
 - Además de los clásicos de siempre: `postinstall` de npm, `setup.py`, hooks de git, devcontainers.
 
-Las herramientas existentes en su mayoría escanean *paquetes* de un registro (p. ej., [GuardDog](https://github.com/DataDog/guarddog)).
 `whatfires` mira *la carpeta que acabas de clonar* y responde una pregunta con palabras sencillas: **qué se ejecuta, ¿y cuándo?**
 Más contexto y cómo se eligió la idea: [EVIDENCE.md](EVIDENCE.md).
 
@@ -81,18 +80,30 @@ Lista completa con gravedades: [WHAT-IT-CHECKS.md](WHAT-IT-CHECKS.md).
 
 ## ¿Cuánto ruido hace?
 
-Lo ejecuté en 168 repositorios de código abierto conocidos que casualmente estaban clonados en una máquina (bibliotecas de Python, herramientas CLI, aplicaciones web):
+Lo ejecuté en la versión más nueva de 474 repositorios populares de código abierto, elegidos a mano de 18 campos, y con sus errores corregí las reglas.
+Después, en otros 90, sin cambiar nada:
 
-| hallazgo más grave | repositorios |
-|---|---|
-| **high** | 1 (dos «fuentes» `.woff2` que en realidad son texto guardado de un error 404, un acierto verdadero) |
-| **medium** | 38 (en su mayoría dependencias de git, registros personalizados, configuraciones de devcontainer o hooks) |
-| info o nada | 129 |
+| hallazgo más grave | 474 repositorios | otros 90 |
+|---|---|---|
+| **high** | 15 (3%) | 3 (3%) |
+| **medium** | 124 (26%) | 35 (39%) |
+| info o nada | 335 (71%) | 52 (58%) |
 
-Eso es el disco de una persona, no una referencia comparativa, y la lista no está publicada. Cómo se midió está en [NOISE-SAMPLE.md](NOISE-SAMPLE.md). Ejecuta `python3 tools/sample_run.py <your clones>` para medirlo en los tuyos.
+De los 22 hallazgos high, dos eran afirmaciones falsas. Los demás son correctos e inofensivos: un devcontainer privilegiado o que descarga y ejecuta un
+instalador, pruebas que inician PowerShell codificado, `enableAllProjectMcpServers`. Medium significa que vale la pena mirarlo: hooks de Claude Code, dependencias
+de git, servidores MCP, otros servidores de paquetes, workflows arriesgados. Un análisis tardó 0,16 segundos (mediana) y 3 como máximo.
+[NOISE-SAMPLE.md](NOISE-SAMPLE.md) tiene la lista y el método. Ejecuta `python3 tools/sample_run.py <your clones>` para medirlo en los tuyos.
+
 No dice nada sobre cuánto malware real detecta: no descargué ninguno. Las pruebas usan archivos sintéticos
 creados a partir de las *técnicas* de informes públicos, además de pruebas con entradas hostiles (archivos enormes, enlaces simbólicos, códigos de escape, JSON incorrecto).
 Si tienes una muestra segura o un informe con contenidos de archivos, un issue o un PR es muy bienvenido.
+
+## ¿Existe ya algo así?
+
+En parte. [preflight](https://github.com/howardhsieh/preflight) y [repo-trust-scan](https://github.com/Uky0Yang/repo-trust-scan) también revisan un
+repositorio antes de abrirlo. [GuardDog](https://github.com/DataDog/guarddog) busca malware en paquetes y también puede analizar una carpeta.
+En 25 carpetas de prueba, whatfires encontró 20, preflight 16, repo-trust-scan 10 y GuardDog 6; el
+[README en inglés](../README.md#does-this-already-exist) explica cómo se midió y qué encontraron solo los otros.
 
 ## Límites (léelos, por favor)
 
@@ -112,7 +123,7 @@ whatfires repo
 
 Clonar por sí solo no ejecuta el código del repositorio. Lee primero el informe y solo después abre la carpeta en un editor.
 
-Como comprobación previa en CI para tu propio repositorio: `whatfires . --fail-on high` (alrededor de una cuarta parte de la muestra anterior tiene al menos un medium, así que empieza con high).
+Como comprobación previa en CI para tu propio repositorio: `whatfires . --fail-on high` (alrededor de un tercio de los repositorios anteriores tiene un medium, así que empieza con high).
 
 Para silenciar hallazgos que ya conoces, enuméralos en un archivo `.whatfires-ignore` en la raíz del repositorio, uno `rule:path` por línea,
 y añade `--use-ignore-file`:
