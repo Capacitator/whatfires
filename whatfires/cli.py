@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+import errno
+import os
 import sys
 
 from . import __version__
@@ -10,7 +12,41 @@ from .report import render_json, render_markdown, render_text
 from .scan import Scanner
 
 
+def _windows_colour() -> bool:
+    """Ask an older Windows console for colour. Without it, it prints the codes themselves."""
+    try:
+        import ctypes
+        kernel, mode = ctypes.windll.kernel32, ctypes.c_ulong()
+        out = kernel.GetStdHandle(-11)
+        return bool(kernel.GetConsoleMode(out, ctypes.byref(mode)) and kernel.SetConsoleMode(out, mode.value | 4))
+    except (ImportError, AttributeError, OSError):
+        return False
+
+
+def _wants_colour() -> bool:
+    return sys.stdout.isatty() and not os.environ.get("NO_COLOR") and (os.name != "nt" or _windows_colour())
+
+
+def _show(text: str) -> None:
+    try:
+        sys.stdout.write(text)
+        sys.stdout.flush()
+    except OSError as e:
+        if e.errno not in (errno.EPIPE, errno.EINVAL):
+            raise
+        # `... | head` has seen enough. Without this line, Python complains about it again when it ends.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+
+
 def main(argv=None) -> int:
+    try:
+        return _main(argv)
+    except KeyboardInterrupt:
+        print("\nwhatfires: stopped", file=sys.stderr)
+        return 130
+
+
+def _main(argv) -> int:
     ap = argparse.ArgumentParser(
         prog="whatfires",
         description="Show what a repo will run when you open, install or build it. Never executes anything from the repo.")
@@ -23,9 +59,9 @@ def main(argv=None) -> int:
     ap.add_argument("--fail-on", choices=SEVERITIES, help="exit 1 if any finding is at or above this level")
     ap.add_argument("--use-ignore-file", action="store_true",
                     help="leave out findings listed in .whatfires-ignore; only for repos you trust")
-    ap.add_argument("--no-color", action="store_true")
+    ap.add_argument("--no-color", action="store_true", help="no colour (also: set the variable NO_COLOR)")
     ap.add_argument("--color", action="store_true", help="force colour even when piped")
-    ap.add_argument("--max-files", type=int, default=20000)
+    ap.add_argument("--max-files", type=int, default=20000, metavar="N", help="stop after this many files, and say so (default: 20000)")
     ap.add_argument("--version", action="version", version=f"whatfires {__version__}")
     a = ap.parse_args(argv)
     try:
@@ -37,11 +73,12 @@ def main(argv=None) -> int:
         # output sent to a file or pipe on Windows is often cp1252, and one name it cannot write would lose the whole report
         sys.stdout.reconfigure(**({"encoding": "utf-8"} if a.format == "json" else {"errors": "backslashreplace"}))
     if a.format == "json":
-        print(render_json(report))
+        text = render_json(report)
     elif a.format == "markdown":
-        print(render_markdown(report, min_severity=a.min_sev))
+        text = render_markdown(report, min_severity=a.min_sev)
     else:
-        print(render_text(report, color=(a.color or sys.stdout.isatty()) and not a.no_color, min_severity=a.min_sev))
+        text = render_text(report, color=not a.no_color and (a.color or _wants_colour()), min_severity=a.min_sev)
+    _show(text + "\n")
     if a.fail_on and any(SEV_RANK[f.severity] >= SEV_RANK[a.fail_on] for f in report.findings):
         return 1
     return 0

@@ -1,0 +1,61 @@
+"""How the command line behaves next to pipes, Ctrl-C and terminals without colour."""
+import contextlib
+import io
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+from whatfires import cli
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+class CommandLine(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory(prefix="whatfires-test-")
+        self.addCleanup(d.cleanup)
+        self.d = d.name
+
+    def show(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            cli.main([self.d, *args])
+        return out.getvalue()
+
+    def task(self, label, command):
+        pathlib.Path(self.d, ".vscode").mkdir()
+        task = {"label": label, "command": command, "runOptions": {"runOn": "folderOpen"}}
+        pathlib.Path(self.d, ".vscode/tasks.json").write_text(json.dumps({"tasks": [task]}))
+
+    def test_reader_that_stops_early(self):
+        self.task("a", "make")
+        for buffered in ("", "1"):
+            p = subprocess.Popen([sys.executable, "-m", "whatfires", "--fail-on", "info", self.d], cwd=ROOT, env=dict(os.environ, PYTHONUNBUFFERED=buffered),
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            p.stdout.close()  # like `| head`, but surely before the first write
+            self.assertEqual((p.stderr.read(), p.wait()), (b"", 1))
+            p.stderr.close()
+
+    def test_ctrl_c(self):
+        with mock.patch("whatfires.cli.Scanner", side_effect=KeyboardInterrupt), contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(cli.main([self.d]), 130)
+        self.assertEqual(err.getvalue(), "\nwhatfires: stopped\n")
+
+    def test_colour_only_where_it_shows(self):
+        for tty, name, windows, no_color, want in ((True, "posix", None, "", True), (True, "posix", None, "1", False), (False, "posix", None, "", False),
+                                                   (True, "nt", True, "", True), (True, "nt", False, "", False)):
+            with self.subTest(tty=tty, name=name, windows=windows, no_color=no_color), mock.patch.dict(os.environ, NO_COLOR=no_color), \
+                    mock.patch.object(cli.sys, "stdout", mock.Mock(isatty=lambda: tty)), mock.patch.object(cli.os, "name", name), \
+                    mock.patch.object(cli, "_windows_colour", lambda: windows):
+                self.assertEqual(cli._wants_colour(), want)
+
+    def test_windows_console_without_colour(self):
+        self.assertIn(cli._windows_colour(), (True, False))  # must not fail, also not without a console
+
+
+if __name__ == "__main__":
+    unittest.main()
