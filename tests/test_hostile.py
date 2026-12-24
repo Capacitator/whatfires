@@ -195,7 +195,8 @@ class Hostile(unittest.TestCase):
     def test_thousands_of_hooks_are_fast(self):
         t = time.time()
         r = scan({".cursor/hooks.json": json.dumps({"hooks": {"stop": [{"command": "x%d" % i} for i in range(10000)]}}, indent=0)})
-        self.assertEqual((len(r.findings), max(f.line for f in r.findings)), (10000, 30002))
+        self.assertEqual((len(r.findings), max(f.line for f in r.findings)), (1000, 3002))
+        self.assertEqual(r.notes, [".cursor/hooks.json: 9,000 more medium findings of the kind cursor-hook are not listed"])
         self.assertLess(time.time() - t, 30)
 
     def test_scripts_that_start_each_other_are_fast(self):
@@ -239,6 +240,12 @@ class Hostile(unittest.TestCase):
                     return real(path, *args, **kw)
                 with mock.patch.object(Path, "resolve", resolve):
                     scan(files)
+
+    def test_other_findings_cannot_push_one_out(self):
+        many = {"d%d" % i: "http://x.example/" for i in range(5000)}
+        r = scan({"package.json": json.dumps({"dependencies": many, "scripts": {"postinstall": CURL}}), "AGENTS.md": "<!-- curl x -->\n" * 60000})
+        self.assertIn("npm-lifecycle", rules(r, "high"))
+        self.assertEqual((len(r.findings), len(r.notes)), (2001, 2))
 
     def test_wrong_json_types_do_not_crash(self):
         for name, body in {

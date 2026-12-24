@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import re
 import stat
+from functools import partial
 from pathlib import Path
 
 try:
@@ -16,7 +17,7 @@ except ImportError:  # Python 3.10
     tomllib = None
 
 from .model import Finding, Report, SEV_RANK
-from .text import MAX_READ, analyze_text, clip, find_line, load_jsonc, long_hidden_lines, safe
+from .text import MAX_READ, analyze_text, clip, find_line, line_at, load_jsonc, long_hidden_lines, safe
 from .workflows import risky_checkouts
 
 SKIP_DIRS = {"node_modules", ".git", ".hg", ".svn", "venv", ".venv", "__pycache__", "target",
@@ -65,6 +66,7 @@ IGNORE_FILE = ".whatfires-ignore"
 # One command can name thousands of files. Look for this many, and read this many, then say that there are more.
 MAX_NAMES = 200
 MAX_FOLLOW = 50
+MAX_SAME = 1000  # findings of one kind in one file: 900,000 of them kept the report busy for minutes
 
 
 def host(url: str) -> str:
@@ -118,6 +120,7 @@ class Scanner:
         self.use_ignore_file = use_ignore_file
         self.report = Report(root=safe(self.root))
         self._text_cache: dict = {}
+        self._count: dict = {}  # findings so far for (severity, rule, path)
         self._targets: dict = {}  # these three save work when thousands of commands start the same scripts
         self._script_reasons: dict = {}
         self._npm_scripts: dict = {}
@@ -178,6 +181,11 @@ class Scanner:
             return None
 
     def add(self, sev, when, rule, title, path, line=0, detail="", snippet=""):
+        n = self._count[sev, rule, path] = self._count.get((sev, rule, path), 0) + 1
+        if n > MAX_SAME:
+            return
+        if callable(line):  # looked up only now: 45,000 searches in one big file take a while
+            line = line()
         self.report.findings.append(
             Finding(sev, when, rule, safe(title), safe(path), line, safe(detail), safe(clip(snippet, 160))))
 
@@ -368,6 +376,9 @@ class Scanner:
             self.git_internals()
         except OSError as exc:
             self.add("medium", "shell", "scan-error", "could not look into .git", ".git", 0, type(exc).__name__)
+        for (sev, rule, path), n in self._count.items():
+            if n > MAX_SAME:
+                self.report.notes.append(safe(f"{path}: {n - MAX_SAME:,} more {sev} findings of the kind {rule} are not listed"))
         self.ignore_known()
         self.report.findings.sort(key=lambda f: (-SEV_RANK[f.severity], f.path, f.line))
         return self.report
@@ -611,7 +622,7 @@ class Scanner:
                     if isinstance(spec, str) and NOT_REGISTRY.match(spec):
                         self.add("medium", "install", "npm-nonregistry-dep",
                                  f'dependency "{dep}" is not from the npm registry', rel,
-                                 find_line(text, f'"{dep}"'), "installed straight from a URL or path; its install scripts also run", f"{dep}: {spec}")
+                                 partial(find_line, text, f'"{dep}"'), "installed straight from a URL or path; its install scripts also run", f"{dep}: {spec}")
 
     def npmrc(self, rel):
         text = (self.read(rel) or "").removeprefix("\ufeff")
@@ -932,7 +943,7 @@ class Scanner:
             pos = (j if j >= 0 else len(text)) + 3
             if re.search(r"ignore (?:all |any )?(?:previous|prior)|\bcurl\s|\bwget\s|\bexecute (?:this|the following)\b|system prompt|do not tell the user|\|\s*(?:ba)?sh\b", body, re.I):
                 self.add("medium", "open", "ai-hidden-comment", "instruction file has a hidden HTML comment with commands", rel,
-                         text[:i].count("\n") + 1, "invisible when rendered, but an agent reads it", clip(body, 120))
+                         line_at(text, i), "invisible when rendered, but an agent reads it", clip(body, 120))
         for sev, why in analyze_text(text):
             if sev == "high":
                 self.add("medium", "open", "ai-risky-command", "instruction file tells the agent to run something risky", rel, 0, why)

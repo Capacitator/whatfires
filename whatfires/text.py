@@ -53,11 +53,15 @@ def _line_ends(text: str) -> list:
     return [m.start() for m in re.finditer("\n", text)]
 
 
+def line_at(text: str, pos: int) -> int:
+    return bisect_left(_line_ends(text), pos) + 1
+
+
 def find_line(text: str, needle: str) -> int:
     """1-based line number of the first line containing needle, 0 if absent."""
     # not a loop over the lines: a hostile file can ask for this 100,000 times
     at = text.find(needle) if needle and "\n" not in needle else -1
-    return bisect_left(_line_ends(text), at) + 1 if at >= 0 else 0
+    return line_at(text, at) if at >= 0 else 0
 
 
 def clip(s: str, width: int = 140) -> str:
