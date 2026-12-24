@@ -613,6 +613,28 @@ class OtherTests(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual([f.rule for f in scan({".git/config": text}).findings], ["git-config-exec"])
 
+    def test_git_programs_for_one_command(self):
+        for text in ('[diff "x"]\n\tcommand = ./x\n', "[pager]\n\tlog = ./x\n", "[interactive]\n\tdiffFilter = ./x\n",
+                     '[remote "o"]\n\turl = ext::./x\n'):
+            with self.subTest(text):
+                self.assertEqual([f.rule for f in scan({".git/config": text}).findings], ["git-config-exec"])
+        text = "[pager]\n\tlog = false\n[color]\n\tpager = true\n[alias]\n\tclean = status\n\tcommand = log\n"
+        self.assertEqual(scan({".git/config": text}).findings, [])
+
+    def test_git_config_in_other_places(self):
+        bad = "[core]\n\tfsmonitor = ./x\n"
+        for files in ({".git/config": "", ".git/config.worktree": bad}, {".git": "gitdir: node_modules/g\n", "node_modules/g/config": bad}):
+            with self.subTest(files):
+                self.assertEqual(rules(scan(files), "high"), {"git-config-exec"})
+        self.assertEqual(rules(scan({".git/config": bad + "# x\n" * 300000})), {"too-large"})
+        self.assertIn("outside", scan({".git": "gitdir: /x/y\n"}).notes[0])
+        root = make({"g/config": bad})
+        symlink("g", os.path.join(root, ".git"))
+        self.assertEqual(rules(Scanner(root).run(), "high"), {"git-config-exec"})
+        root = make({"g": bad, ".git/HEAD": ""})
+        symlink("../g", os.path.join(root, ".git", "config"))
+        self.assertEqual(rules(Scanner(root).run()), {"git-config-exec", "symlink"})
+
     def test_harmless_git_config_is_quiet(self):
         # core.fsmonitor=true turns on the monitor that is part of git
         text = ("[core]\n\tfsmonitor = true ; quick\n\teditor = code --wait\n[credential]\n\thelper = cache --timeout=3600\n"

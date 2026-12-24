@@ -38,7 +38,7 @@ File names are matched without looking at upper/lower case: on macOS and Windows
 | Font/image/media files whose bytes are plain text | build | high |
 | Source files with code after 80+ spaces/tabs on a long line | build | high |
 | Huge single-line encoded blobs in non-minified source | build | medium |
-| `.git/config` exec options, active `.git/hooks/*` (folder copied from a zip/tar) | shell/commit | high |
+| `.git/config` and `.git/config.worktree` exec options, active `.git/hooks/*` (folder copied from a zip/tar) | shell/commit | high |
 | `[include] path` in `.git/config` (the included file is checked too when it is inside the folder) | shell | high |
 | a committed folder laid out like a git repository (`HEAD`, `config`, `objects/`, `refs/`) whose `config` has exec options | shell | high |
 | `.github/workflows/*.yml` with `pull_request_target` that checks out the pull request's code | ci | high if a later step builds or runs that code; medium if not, or if there is a label/author/environment/permission gate, or only a read-only token |
