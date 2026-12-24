@@ -247,6 +247,12 @@ class Hostile(unittest.TestCase):
         self.assertIn("npm-lifecycle", rules(r, "high"))
         self.assertEqual((len(r.findings), len(r.notes)), (2001, 2))
 
+    def test_big_files_do_not_fill_the_memory(self):
+        s = Scanner(make({"%d.js" % i: "a" * 900000 for i in range(60)}))
+        for i in range(60):
+            s.read("%d.js" % i)
+        self.assertLess(sum(map(len, s._text_cache.values())), 51_000_000)
+
     def test_wrong_json_types_do_not_crash(self):
         for name, body in {
             ".vscode/tasks.json": '{"tasks": 5}',

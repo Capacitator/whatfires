@@ -1,7 +1,7 @@
 """Walk a folder and list everything in it that can make code run.
 
 Nothing here executes, imports or evaluates anything from the scanned folder.
-Files are only read as text, size-capped, and symlinks are never followed.
+Files are only read as text, size-capped, and never through a symlink that leaves the folder.
 """
 from __future__ import annotations
 
@@ -120,6 +120,7 @@ class Scanner:
         self.use_ignore_file = use_ignore_file
         self.report = Report(root=safe(self.root))
         self._text_cache: dict = {}
+        self._cached = 0  # characters in it
         self._count: dict = {}  # findings so far for (severity, rule, path)
         self._targets: dict = {}  # these three save work when thousands of commands start the same scripts
         self._script_reasons: dict = {}
@@ -148,7 +149,11 @@ class Scanner:
             pass
         except OSError as exc:
             self.unreadable(rel, exc)
+        if self._cached > 50_000_000:  # 1,500 big scripts needed 1.4 GB
+            self._text_cache.clear()
+            self._cached = 0
         self._text_cache[rel] = text
+        self._cached += len(text or "")
         return text
 
     def head(self, p: Path, size: int) -> bytes:
