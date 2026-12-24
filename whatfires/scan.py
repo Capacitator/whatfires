@@ -867,10 +867,14 @@ class Scanner:
         for m in re.finditer(r"^[ \t]*\[mcp_servers\.([^\]\n]+)\](.*(?:\n(?![ \t]*\[).*)*)", text, re.M):
             name, _, sub = m.group(1).partition(".")
             cfg = servers.setdefault(name, {})
+            pos = 0
             for key in re.finditer(r"^[ \t]*(\w+)[ \t]*=[ \t]*", m.group(2), re.M):
-                words = []
+                if key.start() < pos:
+                    continue  # inside the list of the key before
+                words, pos = [], key.end() + 5000
                 for w in re.finditer(r"\"((?:[^\"\\\n]|\\.)*)(?:\"|$)|'([^'\n]*)(?:'|$)|([\n\]])", m.group(2)[key.end():key.end() + 5000]):
                     if w.group(3) == "]" or w.group(3) and not m.group(2).startswith("[", key.end()):
+                        pos = key.end() + w.start()
                         break
                     words += [w.group(1) or w.group(2) or ""] if not w.group(3) else []
                 if sub == "env":

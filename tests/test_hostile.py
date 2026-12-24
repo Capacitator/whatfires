@@ -269,12 +269,19 @@ class Hostile(unittest.TestCase):
         """Each of these took more than 15 seconds with 50 KB, and hours with 1 MB."""
         hook = lambda cmd: {".claude/settings.json": json.dumps({"hooks": {"SessionStart": [{"hooks": [{"command": cmd}]}]}})}
         task = lambda cmd: {".vscode/tasks.json": json.dumps({"tasks": [{"label": "x", "command": cmd, "runOptions": {"runOn": "folderOpen"}}]})}
+        started = lambda name, text: {name: text, "package.json": '{"scripts": {"postinstall": "node %s"}}' % name}
         n = 100_000
         for name, files in {
             "shells": {"a.sh": "curl x sh " + "-sh " * n},
             "env": {"a.sh": "curl x " + "|env a=" * n},
             "calls": {"a.js": "rm -rf ~ " + "run" * n, **hook("node a.js")},
             "assignments": task("(a=" * n),
+            "empty lines": started("a.sh", "curl x\n" + "\n" * n),
+            "one word": started("a.sh", "curl x\n" + "cat " * n),
+            "half a pipe": started("a.sh", "curl x\n" + "a |\n" * n),
+            "variables": started("a.py", "".join('a%d="rm -rf ~"\n' % i for i in range(n // 10))),
+            "two words": started("a.py", 'a="rm -rf ~"\n' + "os " * n),
+            "toml lists": {".codex/config.toml": "[mcp_servers.x]\n" + "a=[\n" * n},
             "toml string": {".codex/config.toml": '[mcp_servers.a]\ncommand = "x"\nargs = ["' + '\\"' * n},
             "toml keys": {".codex/config.toml": "x\n[mcp_servers.a]\n" + 'a="\n' * n},
             "folder": task("${" * n),

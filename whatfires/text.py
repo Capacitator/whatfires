@@ -234,12 +234,17 @@ _CALLS = re.compile(r"(?i:exec|spawn|system|popen|run|call|check_output|shell|ev
 
 
 _KEPT_FOR_LATER = re.compile(r"\s*(?:(?:const|let|var|export)\s+)*[\w.$]+\s*(?::\s*\w+\s*)?=\s*\w?[\"'`]")
-_STARTS_PROGRAMS = re.compile(r"subprocess|child_process|\bos\b.*\bsystem\b|\b(?:exec|spawn|popen|system|shell_exec)\w*\(|`", re.I)
+_STARTS_PROGRAMS = re.compile(r"subprocess|child_process|\bos\b.{0,200}\bsystem\b|\b(?:exec|spawn|popen|system|shell_exec)\w*\(|`", re.I)
+
+
+@lru_cache(maxsize=4)
+def _starts_programs(text):
+    return bool(_STARTS_PROGRAMS.search(text))
 
 
 def _only_named(line: str, path: str, text: str) -> bool:
     if path.lower().endswith((".js", ".cjs", ".mjs", ".ts", ".py", ".rb", ".php")):
-        return not _CALLS.search(line) and not (_KEPT_FOR_LATER.match(line) and _STARTS_PROGRAMS.search(text))
+        return not _CALLS.search(line) and not (_KEPT_FOR_LATER.match(line) and _starts_programs(text))
     return path.lower().endswith((".sh", ".bash", ".zsh")) and not re.search(r"\brm\b", _LOOKS_FOR.sub("", line))
 
 
