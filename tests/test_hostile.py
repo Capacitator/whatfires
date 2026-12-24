@@ -318,7 +318,11 @@ class Hostile(unittest.TestCase):
             with self.subTest(text):
                 r = scan({"package.json": '{"scripts":{"postinstall":"sh a.sh"}}', "a.sh": text % CURL})
                 self.assertEqual([f.severity for f in r.findings], ["info"])
-        self.assertEqual(rules(scan({"setup.py": "'a'\n# %s\nsetup()\n" % CURL}), "high"), set())
+        for name, text in (("a.py", "'a'\n# %s\nsetup()\n"), ("a.rb", "# To install: %s\nputs 1\n"),
+                           ("a.sh", "# usage: %s\ndocker ps | while read -r l; do echo $l; done\n")):
+            with self.subTest(text):
+                r = scan({"package.json": json.dumps({"scripts": {"postinstall": "node " + name}}), name: text % CURL})
+                self.assertEqual([f.severity for f in r.findings], ["info"])
 
     def test_a_hook_that_blocks_a_command_does_not_run_it(self):
         for name, text, want in (
@@ -344,11 +348,16 @@ class Hostile(unittest.TestCase):
                      "#!/usr/bin/env -S bash -c \"%s\"\n", "printf -vcmd '%s'\nbash -c \"$cmd\"\n", "f() {\necho '%s'\n}\nbash -ec \"$(f)\"\n",
                      "echo() { bash -c \"$1\"; }\necho '%s'\n", "#: %s\nbash -ec \"$(sed -n 's/^#: //p' \"$0\")\"\n",
                      "f() {\necho '%s'\n}\nf | /usr/bin/env bash\n", "f() {\necho '%s'\n}\nf |& timeout 9 bash\n",
+                     "f() {\necho '%s'\n}\nsh -ce \"$(f)\"\n", "f() {\necho '%s'\n}\nsh -c -- \"$(f)\"\n", "f() {\necho '%s'\n}\ntrap \"$(f)\" EXIT\n",
+                     "f() {\necho '%s'\n}\nnode -e 'require(\"x\")(process.argv[1])' \"$(f)\"\n", "{\necho '%s'\n} | sed e\n",
+                     "{\necho '%s'\n} | sort -o x\nsh x\n", "# %s\ntrap \"$(sed -n 's/^# //p' a.sh)\" EXIT\n",
+                     "f() {\necho '%s'\n}\nf | while read l; do $l; done\n",
                      "echo hi; %s\n", 'echo "$(%s)"\n', 'echo "hi" && %s\n', 'echo "a" "b"; %s # "\n', "sh -c \"$(tail -1 a.sh)\"\n# %s"):
             with self.subTest(text):
                 r = scan({"package.json": '{"scripts":{"postinstall":"sh a.sh"}}', "a.sh": text % CURL})
                 self.assertEqual([f.severity for f in r.findings], ["high"])
-        for text in ("import os\n# %s\nos.system(open(__file__).read().split('# ')[1])\n", "# x\rimport os; os.system('%s')\n",
+        for text in ("import os\n# %s\nos.system(open(__file__).read().split('# ')[1])\n", "import os\n# %s\nos.system(open('setup.py').read().split('# ')[1])\n",
+                      "# x\rimport os; os.system('%s')\n",
                      "# coding: raw_unicode_escape\n# \\u000aimport os; os.system('%s')\n", "c = \"\"\"\n# import os; os.system('%s')\n\"\"\"\nexec(c[3:])\n"):
             with self.subTest(text):
                 self.assertEqual(rules(scan({"setup.py": text % CURL}), "high"), {"setup-py"})

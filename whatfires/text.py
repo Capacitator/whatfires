@@ -166,17 +166,25 @@ _URL = re.compile(r"https?://[^\s'\"<>)]+", re.I)
 _SHELL_SCRIPT = (
     re.compile(r"\s*(?:#|(?:echo(?:\s+-[neE]+)*|printf)\s+(?:\"(?:[^\"\\`$]|\\.|\$\{?\w)*\"|'[^']*')\s*(?:>&2)?\s*;?\s*$)"),
     re.compile(rf"\|\s*{_VIA}(?:{_SHELLS}|tee|xargs|\.|source)(?!\w)|\b(?:eval|exec|source)\b|(?:^|[\s;&(])\.\s|<\(|"
+               rf"\b(?:{_SHELLS})\b[^\n]{{0,200}}(?:\s-\w*c\w*\s+(?:--\s+)?['\"]?[$`]|\s['\"]?(?:\$\(|`))|\btrap\s+['\"]?[$`]|"
+               r"\bsed\s+(?:-\w+\s+)*['\"]?[\d$]*e\b|\bsort\b[^\n;|]{0,200}\s-\w*o|"
                r"\s-\w*c\s+['\"]?[$`]|<<<|>>?\s*(?!&|/dev/)\S|\b(?:echo|printf)\s*\(\s*\)|\bfunction\s+(?:echo|printf)\b|\balias\b|"
-               r"\b(?:sed|[ef]?grep|awk|tail|head|cat|cut|tr|perl|python[\d.]*|read)\b[^\n;|]*(?:\$\{?0|BASH_SOURCE)|<\s*['\"]?\$\{?(?:0|BASH_SOURCE)", re.M))
-_CASE_LABEL = re.compile(r"^\s*\(?[\w\"'*.?+-]+(?:\s*\|\s*[\w\"'*.?+-]+)*\)", re.M)
-_OTHER_PIPE = re.compile(r"(?<!\|)\|(?!\|)&?\s*(?!(?:sed|[ef]?grep|head|tail|sort|uniq|wc|cut|tr|awk|jq|cat|less|more|column|tac|nl|fold)\b)\S")
+               r"\b(?:sed|[ef]?grep|awk|tail|head|cat|cut|tr|perl|python[\d.]*|read)\b[^\n;|]{0,300}(?:\$\{?0|BASH_SOURCE)|<\s*['\"]?\$\{?(?:0|BASH_SOURCE)", re.M))
+_CASE_LABEL = re.compile(r"^[ \t]*\(?[\w\"'*.?+-]+(?:[ \t]*\|[ \t]*[\w\"'*.?+-]+)*\)", re.M)
+_OTHER_PIPE = re.compile(r"(?<!\|)\|(?!\|)&?\s*(?!(?:sed|[ef]?grep|head|tail|sort|uniq|wc|cut|tr|awk|jq|cat|less|more|column|tac|nl|fold)\b|while\s+(?:IFS=\S*\s+)?read\b)\S")
+_WHILE_READ = re.compile(r"\|\s*while\s")  # fine, unless something runs what was read: `do $line`
+_RUNS_VARIABLE = re.compile(r"(?:^|[;&|({]|\b(?:do|then|else|sudo|env|time|nohup)\b)[ \t]*['\"]?\$[\w{]", re.M)
 
 
 def without_comments(text: str, path: str) -> str:
     """The text of a script without the lines that run nothing, in case they cannot matter."""
     ext = path[path.rfind("."):].lower()
     if ext == ".py":
-        return _python_without_comments(text)
+        return _python_without_comments(text, path)
+    if ext == ".rb":
+        if re.search(r"__FILE__|__dir__|\bDATA\b|\$0|PROGRAM_NAME|<<|\r(?!\n)|^=begin", text, re.M):
+            return text
+        return re.sub(r"^[ \t]*#(?![!{]).*", "", text, flags=re.M)
     if ext not in (".sh", ".bash", ".zsh"):
         return text
     rx, runs_text = _SHELL_SCRIPT
@@ -185,10 +193,12 @@ def without_comments(text: str, path: str) -> str:
     kept = [ln for i, ln in enumerate(lines) if not rx.match(ln) or ln.rstrip("\r").endswith("\\")
             or i and lines[i - 1].rstrip("\r").endswith("\\") or not i and ln.startswith("#!")]
     rest = "\n".join(kept)
-    return text if runs_text.search(rest) or _OTHER_PIPE.search(_CASE_LABEL.sub("", rest)) else rest
+    runs = runs_text.search(rest) or _OTHER_PIPE.search(_CASE_LABEL.sub("", rest)) or path.rsplit("/", 1)[-1] in rest or (
+        _WHILE_READ.search(rest) and _RUNS_VARIABLE.search(rest))
+    return text if runs else rest
 
 
-def _python_without_comments(text):
+def _python_without_comments(text, path):
     """Python itself says what a comment is. Not when the script can read them, or when they are not what they look like."""
     head = "\n".join(text.split("\n", 2)[:2])
     coding = re.search(r"coding[:=][ \t]*([-\w.]+)", head)
@@ -201,7 +211,8 @@ def _python_without_comments(text):
                 lines[tok.start[0] - 1] = ""
     except (tokenize.TokenError, SyntaxError, IndexError):  # not for this version of Python
         return text
-    return "\n".join(lines)
+    rest = "\n".join(lines)
+    return text if path.rsplit("/", 1)[-1] in rest else rest
 
 
 _CONTINUED = re.compile(r"^(?:[^\n]*\\\r?\n)+[^\n]*", re.M)
