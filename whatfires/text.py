@@ -216,6 +216,8 @@ def analyze_text(text: str, path: str = "") -> list:
                 sev, why = "medium", "names a command that would delete your home or root folder"
             if (sev, why) not in out:
                 out.append((sev, why))
+    if any(why.startswith("downloads from") for _, why in out):  # says it all
+        out = [r for r in out if r[1] != "downloads something from the network"]
     if _URL.search(text) and any(h in low for h in _THROWAWAY):
         out.append(("medium", "uses a throw-away hosting, paste or webhook domain"))
     return out

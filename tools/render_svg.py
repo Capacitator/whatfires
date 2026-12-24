@@ -31,6 +31,6 @@ svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBo
        f'font-family="Menlo, Consolas, \'DejaVu Sans Mono\', monospace" font-size="14">'
        f'<rect width="{w}" height="{h}" rx="10" fill="#0d1117"/>'
        '<circle cx="22" cy="18" r="6" fill="#ff5f56"/><circle cx="42" cy="18" r="6" fill="#ffbd2e"/><circle cx="62" cy="18" r="6" fill="#27c93f"/>'
-       + "".join(rows) + "</svg>")
-open(out, "w").write(svg)
+       + "\n".join(["", *rows, "</svg>\n"]))  # one row per line, for readable diffs
+open(out, "w", newline="\n").write(svg)
 print("wrote", out, w, "x", h)
