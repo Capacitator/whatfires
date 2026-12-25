@@ -671,22 +671,35 @@ class Scanner:
             elif name in RUN_HOOKS and self.reasons_for(cmd, rel)[0]:
                 self.entry("info", "build", "npm-script", f'npm script "{name}"', rel, cmd, text,
                            line=find_key(text, name, "scripts"))
-        for sect in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
-            deps = data.get(sect)
+        sections = [(sect, data.get(sect), None) for sect in
+                    ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides", "resolutions")]
+        pnpm = data.get("pnpm")
+        if isinstance(pnpm, dict):
+            sections.append(("pnpm.overrides", pnpm.get("overrides"), None))
+        for sect, deps, parent in sections:  # npm overrides can be nested
             if isinstance(deps, dict):
+                where = f" in {sect}" if sect in ("overrides", "resolutions", "pnpm.overrides") else ""
                 for dep, spec in deps.items():
+                    if sect == "overrides" and isinstance(spec, dict):
+                        sections.append((sect, spec, dep))
+                        continue
                     if not isinstance(spec, str) or not NOT_REGISTRY.match(spec) or spec.startswith("https://registry.npmjs.org/"):
                         continue
+                    if where and spec.startswith("$"):
+                        continue
+                    if dep == "." and parent:
+                        dep = parent
+                    line = partial(find_line, text, f'"{spec}"' if where else f'"{dep}"')
                     package = self.own_folder(rel, spec)
                     if package is not None:
                         self.add("info", "install", "npm-nonregistry-dep",
-                                 f'dependency "{dep}" is a folder of this repo' + ("" if package else " that is not here or has no package.json"), rel,
-                                 partial(find_line, text, f'"{dep}"'), "its scripts run when you install", f"{dep}: {spec}")
+                                 f'dependency "{dep}"{where} is a folder of this repo' + ("" if package else " that is not here or has no package.json"), rel,
+                                 line, "its scripts run when you install", f"{dep}: {spec}")
                         self.hidden_package(package)
                     else:
                         self.add("medium", "install", "npm-nonregistry-dep",
-                                 f'dependency "{dep}" is not from the npm registry', rel,
-                                 partial(find_line, text, f'"{dep}"'), "installed straight from a URL or path; its install scripts can run too", f"{dep}: {spec}")
+                                 f'dependency "{dep}"{where} is not from the npm registry', rel,
+                                 line, "installed straight from a URL or path; its install scripts can run too", f"{dep}: {spec}")
 
         spaces = data.get("workspaces")
         spaces = spaces.get("packages") if isinstance(spaces, dict) else spaces
