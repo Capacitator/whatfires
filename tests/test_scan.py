@@ -788,7 +788,8 @@ class OtherTests(unittest.TestCase):
             with self.subTest(value):
                 self.assertEqual(scan({".git/config": "[core]\n\thooksPath = %s\n" % value}).findings, [])
         # an ordinary folder on Linux and macOS
-        self.assertEqual(rules(scan({".git/config": "[core]\n\thooksPath = nul\n", "nul/pre-commit": "x"}), "high"), {"git-config-exec"})
+        if os.name != "nt":  # Windows has no folder of this name
+            self.assertEqual(rules(scan({".git/config": "[core]\n\thooksPath = nul\n", "nul/pre-commit": "x"}), "high"), {"git-config-exec"})
 
     def test_harmless_git_config_is_quiet(self):
         # core.fsmonitor=true turns on the monitor that is part of git

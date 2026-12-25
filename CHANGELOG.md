@@ -1,0 +1,14 @@
+# Changelog
+
+## 0.2.0
+
+- Far fewer wrong alarms, measured on 474 popular repositories: see docs/NOISE-SAMPLE.md.
+- New places: Gemini CLI hooks, Codex MCP servers, more Claude Code settings, Composer scripts, build events of .NET projects, git folders of submodules and in subfolders.
+- New hiding tricks: programs in variation selectors, code far to the right on a line of its own, compressed or reversed blobs, more ways to write encoded PowerShell.
+- Reads long lines and commands to the end, and says when a limit cut something off.
+- Hostile files no longer make it slow, use much memory, or end in a traceback.
+- Does not run Python files of the folder it scans.
+
+## 0.1.0
+
+First version.

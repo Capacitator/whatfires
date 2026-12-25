@@ -14,6 +14,8 @@ pipx install git+https://github.com/Capacitator/whatfires
 whatfires .
 ```
 
+`whatfires` no está en PyPI. Si ves allí un paquete con este nombre, no es de este proyecto.
+
 Desde un clon, sin instalar: `python3 /path/to/whatfires/whatfires some-folder`. No uses `python3 -m whatfires` dentro de una
 carpeta en la que no confías: con `-m`, Python mismo busca antes en esa carpeta módulos como `types.py`, y los ejecuta.
 
