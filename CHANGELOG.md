@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- First version on PyPI: `pipx install whatfires`. The code is the same as 0.2.0.
+
 ## 0.2.0
 
 - Far fewer wrong alarms, measured on 474 popular repositories: see docs/NOISE-SAMPLE.md.

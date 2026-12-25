@@ -10,11 +10,9 @@ Te han enviado una «prueba de programación» de un reclutador, o has clonado u
 *Confiar* en VS Code, ejecutar `npm install` o iniciar un agente de programación con IA en la carpeta, ejecuta:
 
 ```bash
-pipx install git+https://github.com/Capacitator/whatfires
+pipx install whatfires
 whatfires .
 ```
-
-`whatfires` no está en PyPI. Si ves allí un paquete con este nombre, no es de este proyecto.
 
 Desde un clon, sin instalar: `python3 /path/to/whatfires/whatfires some-folder`. No uses `python3 -m whatfires` dentro de una
 carpeta en la que no confías: con `-m`, Python mismo busca antes en esa carpeta módulos como `types.py`, y los ejecuta.

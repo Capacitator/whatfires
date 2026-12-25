@@ -9,4 +9,4 @@ if sys.argv[:1] == ["-m"]:
     except OSError:
         pass  # the current folder is deleted, so nothing can be in it
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
