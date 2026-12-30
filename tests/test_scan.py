@@ -883,3 +883,70 @@ class CliTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DockerTests(unittest.TestCase):
+    def test_dockerfile_downloads_have_exact_lines(self):
+        report = scan({"deploy/Dockerfile": """FROM alpine
+# RUN wget https://example.test/comment | sh
+RUN curl -fsS https://example.test/install | sh
+RUN wget -qO- https://example.test/install \\
+    | /bin/bash
+ADD http://example.test/tool.tar /opt/
+ADD ["https://example.test/data", "/data"]
+RUN ["sh", "-c", "curl https://example.test/tool|sh"]
+"""})
+        findings = {(f.rule, f.line, f.severity, f.when) for f in report.findings}
+        self.assertEqual(findings, {
+            ("docker-download-pipe", 3, "high", "build"),
+            ("docker-download-pipe", 4, "high", "build"),
+            ("docker-download-pipe", 8, "high", "build"),
+            ("docker-remote-add", 6, "medium", "build"),
+            ("docker-remote-add", 7, "medium", "build"),
+        })
+
+    def test_normal_and_lookalike_docker_instructions_are_quiet(self):
+        report = scan({"Dockerfile.dev": """FROM debian
+RUN apt-get update && apt-get install -y curl
+RUN curl -fsS https://example.test/data -o data
+RUN curl https://example.test/data | jq .
+RUN echo "curl https://example.test/install | sh"
+RUN curl https://example.test/data "|" sh
+RUN curl https://example.test/data | sed " | sh"
+ADD ./local-file /app/
+COPY ./data /data
+RUN <<EOF
+ADD http://example.test/not-an-instruction /tmp
+EOF
+"""})
+        self.assertEqual(report.findings, [])
+
+    def test_compose_reports_only_direct_privileged_service(self):
+        report = scan({"deploy/docker-compose.override.yml": """services:
+  web:
+    image: nginx
+    privileged: false
+    environment:
+      privileged: true
+  test:
+    privileged: true # required for this test
+  worker:
+    labels:
+      privileged: true
+    command: echo privileged: true
+x-not-a-service:
+  privileged: true
+"""})
+        self.assertEqual([(f.rule, f.line, f.severity, f.when) for f in report.findings],
+                         [("compose-privileged", 8, "high", "build")])
+
+    def test_compose_false_comments_and_literal_blocks_are_quiet(self):
+        report = scan({"compose.yaml": """services:
+  safe:
+    image: alpine
+    # privileged: true
+    privileged: false
+    command: |
+      privileged: true
+"""})
+        self.assertEqual(report.findings, [])

@@ -21,6 +21,8 @@ File names are matched without looking at upper/lower case: on macOS and Windows
 | `.yarnrc` `yarn-path` (Yarn 1) | install | info for `.yarn/releases/yarn-*`, high otherwise |
 | `binding.gyp` (npm runs node-gyp on install, no script needed) | install | info; medium with actions or `<!(...)`; higher by what they do |
 | `.pnpmfile.cjs` / `pnpmfile.js` | install | medium, higher by what it does |
+| `Dockerfile` and variants, `Containerfile` | build | high: direct curl/wget piped into an interpreter in RUN; medium: ADD from an HTTP(S) URL |
+| `compose.yaml`, `docker-compose.yml` and variants | build | high: literal `privileged: true` directly under a service |
 | `.devcontainer/devcontainer.json` | open | `initializeCommand` medium (runs on your host); other commands info; privileged/docker.sock high |
 | `devcontainer.json`, `.claude/settings.local.json`, `.cursor/mcp.json`, `.cursor/hooks.json`, `.vscode/mcp.json` that are symlinks out of the folder (or to nothing) | open | medium; the target is never read |
 | `.claude/settings*.json` hooks, `statusLine`, `apiKeyHelper` and other settings that name a command | open | medium, escalated by command and by the script it runs |
@@ -60,7 +62,8 @@ Folders called `node_modules`, `vendor`, `third_party`, `dist`, `build`, `target
 and other caches are skipped, unless an auto-run command starts a file in one of them.
 
 Other GitHub Actions problems (they run on GitHub, not on you): `workflow_run`, script injection through a pull request
-title, a checkout hidden in a reusable workflow, a script or an `env:` variable. Dockerfiles, Gradle/Maven build files, Go `generate`,
+title, a checkout hidden in a reusable workflow, a script or an `env:` variable. Dockerfile heredoc scripts, nonstandard escape directives, arbitrary shell syntax, Compose inline maps,
+anchors or interpolated privileges (the checks are text-based, not full Docker/YAML parsers). Gradle/Maven build files, Go `generate`,
 Jupyter notebooks, obfuscated code inside ordinary source files. See the open issues.
 
 Also not looked at: lockfiles (a changed `resolved` URL), Ruby (`Rakefile`, `Gemfile`, gemspecs), Xcode projects, JetBrains (`.idea`), Vim and Emacs local settings, Nix, `justfile`, `lefthook.yml`,

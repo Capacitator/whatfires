@@ -120,7 +120,7 @@ Mind who made the test: the folders were made with the checks of whatfires in mi
   auto-run places looked wrong. Obfuscated JavaScript inside ordinary source files is mostly out of scope.
 - A `curl ... | sh` inside a normal install script is common, so scripts you must run by hand are only reported
   when they look like hiding or stealing, not just downloading.
-- It does not look at lockfiles, Ruby, Xcode, JetBrains, Vim, Emacs, Nix, `just` or lefthook files, Dockerfiles, Gradle or Maven.
+- It does not look at lockfiles, Ruby, Xcode, JetBrains, Vim, Emacs, Nix, `just` or lefthook files, Gradle or Maven. Dockerfile and Compose checks cover direct download pipelines, remote ADD and literal privileged service settings, not every Docker/YAML syntax.
 - Unknown code belongs in a VM or container, whatever this tool says.
 
 ## Use it before you trust a folder
