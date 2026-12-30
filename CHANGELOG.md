@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Reports npm `overrides` (also nested), yarn `resolutions` and `pnpm.overrides` that replace a package with one from git or a URL.
+  By @KangW1201 (#17).
+
 ## 0.2.1
 
 - First version on PyPI: `pipx install whatfires`. The code is the same as 0.2.0.

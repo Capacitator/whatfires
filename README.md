@@ -72,7 +72,7 @@ It follows `node setup.js`, `npm run x` and `cd dir && node y` into files that s
 
 ## What it checks
 
-VS Code tasks and settings, npm and Composer scripts, git dependencies, `.npmrc`/`.yarnrc.yml`, devcontainers, build events
+VS Code tasks and settings, npm and Composer scripts, git dependencies (also in `overrides` and `resolutions`), `.npmrc`/`.yarnrc.yml`, devcontainers, build events
 of .NET projects, settings and hooks of Claude Code, Cursor and Gemini CLI, MCP configs (also VS Code and Codex), AI instruction files (invisible Unicode,
 hidden comments), `.envrc`, mise hooks, `setup.py`, `.pth` files, pip index overrides, pre-commit/Husky,
 Cargo configs, `.gitmodules`, fake font/image files that are really text, code hidden after long runs of spaces or in invisible characters,

@@ -294,9 +294,9 @@ class Hostile(unittest.TestCase):
             "workspaces": {"package.json": json.dumps({"workspaces": ["vendor/*"] * 60_000}), **{"vendor/%d/a" % i: "" for i in range(100)}},
         }.items():
             with self.subTest(name):
-                start = time.time()
+                start = time.process_time()  # not the clock: a busy computer is not a slow regex
                 scan(files)
-                self.assertLess(time.time() - start, 8)
+                self.assertLess(time.process_time() - start, 8)
 
     def test_spellings_of_the_same_command(self):
         for want, commands in {
