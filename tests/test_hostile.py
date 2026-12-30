@@ -228,7 +228,9 @@ class Hostile(unittest.TestCase):
     def test_no_other_computer_is_asked(self):
         s = Scanner(make({}))
         for name in ("\\\\host\\share\\x.js", "//host/share/x.js", "D:\\x.js", "x.js"):
-            with self.subTest(name), mock.patch("os.path", ntpath), mock.patch("ntpath.isfile") as looked:
+            # some Python versions have no real ntpath.realpath outside of Windows, and this one is not what is tested
+            with self.subTest(name), mock.patch("os.path", ntpath), \
+                    mock.patch("ntpath.realpath", lambda path, strict=False: str(path)), mock.patch("ntpath.isfile") as looked:
                 s.root = "C:\\repo"
                 s.repo_file("C:\\repo\\a", name)
                 self.assertEqual(looked.called, name == "x.js")
