@@ -291,6 +291,34 @@ class NpmTests(unittest.TestCase):
         r = scan({"package.json": '{"dependencies":{"a":"github:x/y","b":"^1.0.0"}}'})
         self.assertEqual([f.title for f in r.findings], ['dependency "a" is not from the npm registry'])
 
+    def test_dependencies_replaced_by_git_or_a_url(self):
+        data = {"overrides": {"lodash": "github:someone/lodash"},
+                "resolutions": {"a": "https://example.invalid/a.tgz"},
+                "pnpm": {"overrides": {"b": "git+https://example.invalid/b.git"}}}
+        r = scan({"package.json": json.dumps(data)})
+        self.assertEqual(rules(r, "medium"), {"npm-nonregistry-dep"})
+        self.assertCountEqual([f.snippet for f in r.findings],
+                              ["lodash: github:someone/lodash", "a: https://example.invalid/a.tgz",
+                               "b: git+https://example.invalid/b.git"])
+
+    def test_nested_overrides(self):
+        data = {"overrides": {"a": {"b@2": {".": "github:x/b", "c": "x/c"}}}}
+        r = scan({"package.json": json.dumps(data)})
+        self.assertCountEqual([f.snippet for f in r.findings], ["b@2: github:x/b", "c: x/c"])
+
+    def test_overrides_that_are_fine(self):
+        deps = {"a": "$a", "b": "^1.2.3", "c": ">=1 <2 || 3", "d": "npm:@x/y@1",
+                "e": "https://registry.npmjs.org/e/-/e-1.0.0.tgz", "f": "workspace:*", "i": "$other.tgz"}
+        data = {"overrides": {**deps, "g": {".": "$g", "h": "$g"}},
+                "resolutions": deps, "pnpm": {"overrides": deps}}
+        self.assertEqual(scan({"package.json": json.dumps(data)}).findings, [])
+
+    def test_malformed_overrides(self):
+        for value in (None, 5, ["github:x/y"]):
+            with self.subTest(value):
+                data = {"overrides": {"a": value}, "resolutions": value, "pnpm": value}
+                self.assertEqual(scan({"package.json": json.dumps(data)}).findings, [])
+
     def test_dependencies_that_are_fine(self):
         for spec in ("file:./packages/y", "link:../packages/y", "file:../packages/y", "file:packages/y", "file:lib\\y", "file:../a"):
             with self.subTest(spec):
