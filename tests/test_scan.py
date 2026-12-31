@@ -955,6 +955,12 @@ RUN curl https://example.test/i | sh
 """})
         self.assertEqual([(f.rule, f.line) for f in report.findings], [("docker-download-pipe", 12)])
 
+    def test_a_command_on_the_line_that_opens_a_heredoc_is_seen(self):
+        for run in ("curl https://example.test/i | sh; cat <<EOF", "cat <<EOF > /a && curl https://example.test/i | sh"):
+            with self.subTest(run):
+                report = scan({"Dockerfile": "FROM alpine\nRUN " + run + "\nhello\nEOF\n"})
+                self.assertEqual([(f.rule, f.line) for f in report.findings], [("docker-download-pipe", 2)])
+
     def test_remote_add_with_a_valid_checksum_is_quiet(self):
         checksum = "sha256:" + "a1" * 32
         report = scan({"Dockerfile": f"""ADD --checksum={checksum} https://example.test/tool /tool

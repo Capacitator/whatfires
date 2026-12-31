@@ -621,9 +621,7 @@ class Scanner:
                         break
                     end = positions[at]
                 else:
-                    if end > n:
-                        skip_until = end
-                        continue
+                    skip_until = end  # the line that opens the heredoc can still run something itself
             if m.group(1).upper() != "COPY":
                 yield start, m.group(1).upper(), m.group(2)
 

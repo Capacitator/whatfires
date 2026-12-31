@@ -1,5 +1,10 @@
 # Changelog
 
+## Not released yet
+
+- Dockerfiles: a download that is piped into a shell, and `ADD` from a URL without a checksum. Compose files: `privileged: true`.
+  By @ramlokesh05 (#19).
+
 ## 0.3.0
 
 - Reports npm `overrides` (also nested), yarn `resolutions` and `pnpm.overrides` that replace a package with one from git or a URL.
