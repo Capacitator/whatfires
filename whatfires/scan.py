@@ -11,6 +11,7 @@ import shlex
 import os
 import re
 import stat
+from bisect import bisect_right
 from functools import partial
 from pathlib import Path
 
@@ -543,17 +544,59 @@ class Scanner:
 
     # ----- detectors -------------------------------------------------------
     @staticmethod
+    def _docker_heredocs(instruction):
+        """Yield simple unquoted heredoc operators, not strings or arithmetic shifts."""
+        if "<<" not in instruction:
+            return
+        tokens = re.compile(r"""\\|['"]|\$\(\(|\(\(|[()]|<<<|<<-?""")
+        delimiter = re.compile(r"""[ \t]*(?:(['"])([\w.-]+)\1|([\w.-]+))(?=$|[\s;|&<>])""")
+        quote, arithmetic, pos = "", 0, 0
+        while (token := tokens.search(instruction, pos)) is not None:
+            word, pos = token.group(), token.end()
+            if quote:
+                if word == quote:
+                    quote = ""
+                elif word == "\\" and quote == '"':
+                    pos += 1
+                continue
+            if word == "\\":
+                pos += 1
+            elif word in ("'", '"'):
+                quote = word
+            elif word in ("$((", "(("):
+                arithmetic += 2
+            elif arithmetic:
+                if word == "(":
+                    arithmetic += 1
+                elif word == ")":
+                    arithmetic -= 1
+            elif word in ("<<", "<<-"):
+                match = delimiter.match(instruction, pos)
+                if match:
+                    yield match[2] or match[3], word == "<<-"
+                    pos = match.end()
+
+    @staticmethod
     def _docker_instructions(text):
         """Read Dockerfile instructions, preserving the first line of continuations."""
+        lines = text.lstrip("\ufeff").splitlines()
+        # Index possible closing lines once, so each unmatched or repeated
+        # marker doesn't trigger another search through the rest of the file.
+        closers = {}
+        if "<<" in text:
+            for n, raw in enumerate(lines, 1):
+                name = raw.lstrip("\t")
+                if re.fullmatch(r"[\w.-]+", name):
+                    closers.setdefault((name, True), []).append(n)
+                    if raw == name:
+                        closers.setdefault((name, False), []).append(n)
         parts = []
-        heredocs = []
+        skip_until = 0
         start = 0
-        for n, raw in enumerate(text.lstrip("\ufeff").splitlines(), 1):
-            line = raw.strip()
-            if heredocs:
-                if line == heredocs[0]:
-                    heredocs.pop(0)
+        for n, raw in enumerate(lines, 1):
+            if n <= skip_until:
                 continue
+            line = raw.strip()
             if not line or line.startswith("#"):
                 continue
             if not parts:
@@ -564,11 +607,24 @@ class Scanner:
                 continue
             instruction = " ".join(parts)
             parts = []
-            # Heredoc content is not itself a Dockerfile instruction. The
-            # normal shell form is covered here; embedded scripts are not.
-            heredocs = re.findall(r"<<-?\s*['\"]?([\w.-]+)['\"]?", instruction)
-            m = re.match(r"(RUN|ADD)\s+(.+)", instruction, re.I)
-            if m and not heredocs:
+            # Heredoc bodies are not Dockerfile instructions. Only skip when
+            # every opener has a corresponding closing line, in order.
+            m = re.match(r"(RUN|ADD|COPY)\s+(.+)", instruction, re.I)
+            if not m:
+                continue
+            if m.group(1).upper() in ("RUN", "COPY"):
+                end = n
+                for marker in Scanner._docker_heredocs(m.group(2)):
+                    positions = closers.get(marker, ())
+                    at = bisect_right(positions, end)
+                    if at == len(positions):
+                        break
+                    end = positions[at]
+                else:
+                    if end > n:
+                        skip_until = end
+                        continue
+            if m.group(1).upper() != "COPY":
                 yield start, m.group(1).upper(), m.group(2)
 
     @staticmethod
@@ -584,6 +640,8 @@ class Scanner:
                     or argv[1] != "-c"):
                 return False
             command = argv[2]
+        if "|" not in command or ("curl" not in command and "wget" not in command):
+            return False
         try:
             lex = shlex.shlex(command, posix=False, punctuation_chars="|;&")
             lex.whitespace_split = True
@@ -616,9 +674,10 @@ class Scanner:
         text = self.read(rel) or ""
         for line, instruction, body in self._docker_instructions(text):
             # BuildKit RUN/ADD flags precede the instruction's arguments.
-            command = re.sub(r"^(?:--[\w-]+=[^\s]+\s+)+", "", body)
+            flags = re.match(r"^(?:--[\w-]+=[^\s]+\s+)+", body)
+            command = body[flags.end():] if flags else body
             if instruction == "RUN" and self._docker_download_pipe(command):
-                self.add("high", "build", "docker-download-pipe", "Docker build downloads and runs a script",
+                self.add("medium", "build", "docker-download-pipe", "Docker build downloads and runs a script",
                          rel, line, "review and verify the downloaded script before running it", body)
             elif instruction == "ADD":
                 try:
@@ -628,6 +687,11 @@ class Scanner:
                 if isinstance(args, list) and len(args) >= 2 and any(
                         isinstance(arg, str) and arg.lower().startswith(("http://", "https://"))
                         for arg in args[:-1]):
+                    checksums = [flag.split("=", 1)[1] for flag in flags.group().split()
+                                 if flag.startswith("--checksum=")] if flags else []
+                    if (len(args) == 2 and len(checksums) == 1
+                            and re.fullmatch(r"sha256:[0-9a-f]{64}", checksums[0])):
+                        continue
                     self.add("medium", "build", "docker-remote-add", "Docker ADD fetches a remote file",
                              rel, line, "check the source and pin a verified checksum where possible", body)
 
