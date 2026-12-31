@@ -6,9 +6,12 @@ Files are only read as text, size-capped, and never through a symlink that leave
 from __future__ import annotations
 
 import html
+import json
+import shlex
 import os
 import re
 import stat
+from bisect import bisect_right
 from functools import partial
 from pathlib import Path
 
@@ -19,7 +22,7 @@ except ImportError:  # Python 3.10
 
 from .model import Finding, Report, SEV_RANK
 from .text import _SHELLS, MAX_READ, SHOWS_NOTHING, analyze_text, clip, find_command, find_key, find_line, line_at, load_jsonc, long_hidden_lines, safe
-from .workflows import risky_checkouts
+from .workflows import _children, _lines, risky_checkouts
 
 SKIP_DIRS = {"node_modules", ".git", ".hg", ".svn", "venv", ".venv", "__pycache__", "target",
              "dist", "build", "vendor", "third_party", ".next", ".tox", "site-packages", ".mypy_cache", "Pods", ".gradle"}
@@ -519,6 +522,10 @@ class Scanner:
                 self.composer(rel)
             elif base.endswith(("proj", ".props", ".targets")):
                 self.msbuild(rel)
+            elif re.fullmatch(r"(?:dockerfile|containerfile)(?:\..+)?", base) or base.endswith(".dockerfile"):
+                self.dockerfile(rel)
+            elif re.fullmatch(r"(?:docker-)?compose(?:\.[\w.-]+)?\.ya?ml", base):
+                self.compose(rel)
             elif base in ("makefile", "gnumakefile"):
                 self.generic_script(rel, "build", "makefile", "Makefile")
             elif base in ("conftest.py",):
@@ -536,6 +543,172 @@ class Scanner:
                 self.ai_text(rel)
 
     # ----- detectors -------------------------------------------------------
+    @staticmethod
+    def _docker_heredocs(instruction):
+        """Yield simple unquoted heredoc operators, not strings or arithmetic shifts."""
+        if "<<" not in instruction:
+            return
+        tokens = re.compile(r"""\\|['"]|\$\(\(|\(\(|[()]|<<<|<<-?""")
+        delimiter = re.compile(r"""[ \t]*(?:(['"])([\w.-]+)\1|([\w.-]+))(?=$|[\s;|&<>])""")
+        quote, arithmetic, pos = "", 0, 0
+        while (token := tokens.search(instruction, pos)) is not None:
+            word, pos = token.group(), token.end()
+            if quote:
+                if word == quote:
+                    quote = ""
+                elif word == "\\" and quote == '"':
+                    pos += 1
+                continue
+            if word == "\\":
+                pos += 1
+            elif word in ("'", '"'):
+                quote = word
+            elif word in ("$((", "(("):
+                arithmetic += 2
+            elif arithmetic:
+                if word == "(":
+                    arithmetic += 1
+                elif word == ")":
+                    arithmetic -= 1
+            elif word in ("<<", "<<-"):
+                match = delimiter.match(instruction, pos)
+                if match:
+                    yield match[2] or match[3], word == "<<-"
+                    pos = match.end()
+
+    @staticmethod
+    def _docker_instructions(text):
+        """Read Dockerfile instructions, preserving the first line of continuations."""
+        lines = text.lstrip("\ufeff").splitlines()
+        # Index possible closing lines once, so each unmatched or repeated
+        # marker doesn't trigger another search through the rest of the file.
+        closers = {}
+        if "<<" in text:
+            for n, raw in enumerate(lines, 1):
+                name = raw.lstrip("\t")
+                if re.fullmatch(r"[\w.-]+", name):
+                    closers.setdefault((name, True), []).append(n)
+                    if raw == name:
+                        closers.setdefault((name, False), []).append(n)
+        parts = []
+        skip_until = 0
+        start = 0
+        for n, raw in enumerate(lines, 1):
+            if n <= skip_until:
+                continue
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            if not parts:
+                start = n
+            continued = line.endswith("\\")
+            parts.append(line[:-1] if continued else line)
+            if continued:
+                continue
+            instruction = " ".join(parts)
+            parts = []
+            # Heredoc bodies are not Dockerfile instructions. Only skip when
+            # every opener has a corresponding closing line, in order.
+            m = re.match(r"(RUN|ADD|COPY)\s+(.+)", instruction, re.I)
+            if not m:
+                continue
+            if m.group(1).upper() in ("RUN", "COPY"):
+                end = n
+                for marker in Scanner._docker_heredocs(m.group(2)):
+                    positions = closers.get(marker, ())
+                    at = bisect_right(positions, end)
+                    if at == len(positions):
+                        break
+                    end = positions[at]
+                else:
+                    if end > n:
+                        skip_until = end
+                        continue
+            if m.group(1).upper() != "COPY":
+                yield start, m.group(1).upper(), m.group(2)
+
+    @staticmethod
+    def _docker_download_pipe(command):
+        """Recognise direct curl/wget pipelines, not strings merely naming them."""
+        if command.startswith("["):
+            try:
+                argv = json.loads(command)
+            except (ValueError, RecursionError):
+                return False
+            if (not isinstance(argv, list) or len(argv) < 3 or not all(isinstance(x, str) for x in argv)
+                    or argv[0].rsplit("/", 1)[-1] not in ("sh", "bash", "zsh", "dash", "ksh")
+                    or argv[1] != "-c"):
+                return False
+            command = argv[2]
+        if "|" not in command or ("curl" not in command and "wget" not in command):
+            return False
+        try:
+            lex = shlex.shlex(command, posix=False, punctuation_chars="|;&")
+            lex.whitespace_split = True
+            words = list(lex)
+        except ValueError:
+            return False
+        # Reuse the command analyzer but only on actual pipeline-shaped
+        # commands, preventing a quoted string passed to echo from matching.
+        for i, word in enumerate(words):
+            if word != "|" or i == 0 or i + 1 >= len(words):
+                continue
+            left = i - 1
+            while left and words[left - 1] not in ("|", ";", "&&", "||", "&"):
+                left -= 1
+            if words[left].rsplit("/", 1)[-1] not in ("curl", "wget"):
+                continue
+            right = i + 1
+            while right < len(words) and words[right] not in ("|", ";", "&&", "||", "&"):
+                right += 1
+            # A direct interpreter must be the next executable, not a string
+            # later in another command (e.g. sed " | sh").
+            target = words[i + 1].rsplit("/", 1)[-1]
+            if re.fullmatch(_SHELLS, target) and any(
+                    sev == "high" and why.startswith("downloads from the network and pipes")
+                    for sev, why in analyze_text(" ".join(words[left:right]))):
+                return True
+        return False
+
+    def dockerfile(self, rel):
+        text = self.read(rel) or ""
+        for line, instruction, body in self._docker_instructions(text):
+            # BuildKit RUN/ADD flags precede the instruction's arguments.
+            flags = re.match(r"^(?:--[\w-]+=[^\s]+\s+)+", body)
+            command = body[flags.end():] if flags else body
+            if instruction == "RUN" and self._docker_download_pipe(command):
+                self.add("medium", "build", "docker-download-pipe", "Docker build downloads and runs a script",
+                         rel, line, "review and verify the downloaded script before running it", body)
+            elif instruction == "ADD":
+                try:
+                    args = json.loads(command) if command.startswith("[") else shlex.split(command, comments=False)
+                except (ValueError, RecursionError):
+                    continue
+                if isinstance(args, list) and len(args) >= 2 and any(
+                        isinstance(arg, str) and arg.lower().startswith(("http://", "https://"))
+                        for arg in args[:-1]):
+                    checksums = [flag.split("=", 1)[1] for flag in flags.group().split()
+                                 if flag.startswith("--checksum=")] if flags else []
+                    if (len(args) == 2 and len(checksums) == 1
+                            and re.fullmatch(r"sha256:[0-9a-f]{64}", checksums[0])):
+                        continue
+                    self.add("medium", "build", "docker-remote-add", "Docker ADD fetches a remote file",
+                             rel, line, "check the source and pin a verified checksum where possible", body)
+
+    def compose(self, rel):
+        # The same bounded, indentation-based YAML reader as workflows.
+        # Only direct service properties count; labels, environment values,
+        # comments and literal blocks elsewhere are not service privilege.
+        for key, block in _children(_lines(self.read(rel) or "")):
+            if key != "services":
+                continue
+            for _, service in _children(block[1:]):
+                for prop, lines in _children(service[1:]):
+                    n, line = lines[0]
+                    if prop == "privileged" and re.fullmatch(r"\s*['\"]?privileged['\"]?\s*:\s*true\s*", line, re.I):
+                        self.add("high", "build", "compose-privileged", "Compose grants a container full privileges",
+                                 rel, n, "remove privileged mode if the service does not need it", line)
+
     def vscode_tasks(self, rel):
         text = self.read(rel) or ""
         data = self.js(rel, text)

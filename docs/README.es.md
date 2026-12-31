@@ -111,7 +111,7 @@ En 25 carpetas de prueba, whatfires encontró 20, preflight 16, repo-trust-scan 
   ejecución automática parecía incorrecto. El JavaScript ofuscado dentro de archivos fuente normales está en su mayoría fuera de alcance.
 - Un `curl ... | sh` dentro de un script de instalación normal es común, así que los scripts que debes ejecutar a mano solo se notifican
   cuando parecen estar ocultando o robando algo, no solo descargando.
-- No mira lockfiles, Ruby, Xcode, JetBrains, Vim, Emacs, Nix, archivos de `just` o lefthook, Dockerfiles, Gradle ni Maven.
+- No mira lockfiles, Ruby, Xcode, JetBrains, Vim, Emacs, Nix, archivos de `just` o lefthook, Gradle ni Maven. Las comprobaciones de Dockerfile y Compose cubren descargas directas ejecutadas mediante una tubería, ADD remoto y opciones de privilegio literales de servicios, no toda la sintaxis de Docker/YAML.
 - El código desconocido pertenece a una VM o un contenedor, diga lo que diga esta herramienta.
 
 ## Úsalo antes de confiar en una carpeta

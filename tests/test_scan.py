@@ -883,3 +883,117 @@ class CliTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DockerTests(unittest.TestCase):
+    def test_dockerfile_downloads_have_exact_lines(self):
+        report = scan({"deploy/Dockerfile": """FROM alpine
+# RUN wget https://example.test/comment | sh
+RUN curl -fsS https://example.test/install | sh
+RUN wget -qO- https://example.test/install \\
+    | /bin/bash
+ADD http://example.test/tool.tar /opt/
+ADD ["https://example.test/data", "/data"]
+RUN ["sh", "-c", "curl https://example.test/tool|sh"]
+"""})
+        findings = {(f.rule, f.line, f.severity, f.when) for f in report.findings}
+        self.assertEqual(findings, {
+            ("docker-download-pipe", 3, "medium", "build"),
+            ("docker-download-pipe", 4, "medium", "build"),
+            ("docker-download-pipe", 8, "medium", "build"),
+            ("docker-remote-add", 6, "medium", "build"),
+            ("docker-remote-add", 7, "medium", "build"),
+        })
+
+    def test_normal_and_lookalike_docker_instructions_are_quiet(self):
+        report = scan({"Dockerfile.dev": """FROM debian
+RUN apt-get update && apt-get install -y curl
+RUN curl -fsS https://example.test/data -o data
+RUN curl https://example.test/data | jq .
+RUN echo "curl https://example.test/install | sh"
+RUN curl https://example.test/data "|" sh
+RUN curl https://example.test/data | sed " | sh"
+ADD ./local-file /app/
+COPY ./data /data
+RUN <<EOF
+ADD http://example.test/not-an-instruction /tmp
+EOF
+"""})
+        self.assertEqual(report.findings, [])
+
+    def test_fake_heredocs_do_not_hide_following_instructions(self):
+        cases = [('RUN echo "<<NEVER"', "NEVER"), ("RUN echo $((1<<2))", "2"),
+                 ("RUN echo '<<NEVER'", "NEVER"), ("RUN echo \\<<NEVER", "NEVER"),
+                 ("RUN cat <<<NEVER", "NEVER"), ("RUN cat <<NEVER", None)]
+        for opener, delimiter in cases:
+            # A literal delimiter later in the file must not make an
+            # otherwise quoted or arithmetic marker into a heredoc.
+            for tail in ("", delimiter + "\n") if delimiter else ("",):
+                with self.subTest(opener=opener, tail=tail):
+                    report = scan({"Dockerfile": opener + "\nRUN curl https://example.test/i | sh\n" + tail})
+                    self.assertEqual([(f.rule, f.line) for f in report.findings],
+                                     [("docker-download-pipe", 2)])
+
+    def test_many_missing_heredoc_closers_do_not_hide_the_last_instruction(self):
+        content = "".join(f"RUN cat <<MISSING{i}\n" for i in range(5000))
+        report = scan({"Dockerfile": content + "RUN curl https://example.test/i | sh\n"})
+        self.assertEqual([(f.rule, f.line) for f in report.findings], [("docker-download-pipe", 5001)])
+
+    def test_real_heredocs_skip_their_bodies_and_preserve_line_numbers(self):
+        report = scan({"Dockerfile": """RUN <<EOF
+RUN wget https://example.test/not-a-docker-instruction | sh
+EOF
+COPY <<'COPY_END' /tmp/data
+ADD https://example.test/not-a-source /tmp/
+COPY_END
+RUN cat <<-FIRST; cat <<"SECOND"
+\tRUN curl https://example.test/not-a-docker-instruction | sh
+\tFIRST
+ADD https://example.test/still-not-a-source /tmp/
+SECOND
+RUN curl https://example.test/i | sh
+"""})
+        self.assertEqual([(f.rule, f.line) for f in report.findings], [("docker-download-pipe", 12)])
+
+    def test_remote_add_with_a_valid_checksum_is_quiet(self):
+        checksum = "sha256:" + "a1" * 32
+        report = scan({"Dockerfile": f"""ADD --checksum={checksum} https://example.test/tool /tool
+ADD --chown=1000:1000 --checksum={checksum} ["https://example.test/tool", "/tool"]
+ADD --checksum=sha256:short https://example.test/tool /tool
+ADD --checksum=sha256:{"g" * 64} https://example.test/tool /tool
+ADD --checksum=sha512:{"a" * 64} https://example.test/tool /tool
+ADD https://example.test/tool /tool --checksum={checksum}
+ADD --checksum={checksum} https://example.test/tool https://example.test/other /opt/
+"""})
+        self.assertEqual([(f.rule, f.line, f.severity) for f in report.findings],
+                         [("docker-remote-add", n, "medium") for n in range(3, 8)])
+
+    def test_compose_reports_only_direct_privileged_service(self):
+        report = scan({"deploy/docker-compose.override.yml": """services:
+  web:
+    image: nginx
+    privileged: false
+    environment:
+      privileged: true
+  test:
+    privileged: true # required for this test
+  worker:
+    labels:
+      privileged: true
+    command: echo privileged: true
+x-not-a-service:
+  privileged: true
+"""})
+        self.assertEqual([(f.rule, f.line, f.severity, f.when) for f in report.findings],
+                         [("compose-privileged", 8, "high", "build")])
+
+    def test_compose_false_comments_and_literal_blocks_are_quiet(self):
+        report = scan({"compose.yaml": """services:
+  safe:
+    image: alpine
+    # privileged: true
+    privileged: false
+    command: |
+      privileged: true
+"""})
+        self.assertEqual(report.findings, [])
