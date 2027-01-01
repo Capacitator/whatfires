@@ -93,7 +93,7 @@ is friendlier than it should be. The others came later:
 
 Of the 37 high findings, one is a wrong statement: a test checks that `rm -rf ~` is refused, and whatfires takes it for a command. Two more in the last columns were wrong
 in a first run and are fixed. The others are right, and harmless: containers with full privileges, devcontainers that download and run an installer, tests that start encoded PowerShell.
-Medium means worth a look: a Dockerfile with `curl ... | sh`, git dependencies, Claude Code hooks, MCP servers, risky workflows. A scan took 0.18 seconds in the middle, 5 at most.
+Medium means worth a look: a Dockerfile with `curl ... | sh`, git dependencies, Claude Code hooks, MCP servers, risky workflows. A scan took 0.19 seconds in the middle, 6.5 at most.
 [docs/NOISE-SAMPLE.md](https://github.com/Capacitator/whatfires/blob/main/docs/NOISE-SAMPLE.md) has the list and the method. From a clone of this repo, `python3 tools/sample_run.py <your clones>` measures it on your own.
 
 It says nothing about how much real malware it catches: I did not download any. The tests use synthetic files

@@ -22,7 +22,7 @@ Version 0.2.0 on the same commits: 15, 2, 2 and 3 high, and 125, 36, 16 and 19 m
 A first run on the two new groups had two wrong high findings, an old PostScript font with the wrong name and an editor setting for a program from `vendor/`. They were fixed,
 and the table is from the run after that. So these columns are also not quite untouched.
 
-Time per repository: 0.18 seconds in the middle, 5.2 at most. It stops after 20,000 files and says so (31 of the 764).
+Time per repository: 0.19 seconds in the middle, 6.5 at most. It stops after 20,000 files and says so (31 of the 764).
 
 ## What was high
 
@@ -33,7 +33,7 @@ Time per repository: 0.18 seconds in the middle, 5.2 at most. It stops after 20,
 
 ## What was medium, most often
 
-A Dockerfile that downloads a script and runs it (58 repositories), git and URL dependencies (40), Claude Code hooks (35), MCP servers (28), devcontainer commands with `sudo` or a
+A Dockerfile that downloads a script and runs it (59 repositories), git and URL dependencies (40), Claude Code hooks (35), MCP servers (28), devcontainer commands with `sudo` or a
 download (24), `ADD` from a URL (15), `pull_request_target` workflows with a check in front (13). Most of it is ordinary, and it says what will run, not that it is bad.
 
 ## Limits of this number

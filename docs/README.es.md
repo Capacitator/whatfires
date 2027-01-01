@@ -93,7 +93,7 @@ así que esa columna sale mejor de lo que debería. Los demás vinieron después
 De los 37 hallazgos high, uno es una afirmación falsa: una prueba comprueba que `rm -rf ~` se rechaza, y whatfires lo toma por un comando. Otros dos eran falsos en una primera
 ejecución y están corregidos. Los demás son correctos e inofensivos: contenedores con todos los privilegios, devcontainers que descargan y ejecutan un instalador, pruebas que inician
 PowerShell codificado. Medium significa que vale la pena mirarlo: un Dockerfile con `curl ... | sh`, dependencias de git, hooks de Claude Code, servidores MCP, workflows arriesgados.
-Un análisis tardó 0,18 segundos (mediana) y 5 como máximo.
+Un análisis tardó 0,19 segundos (mediana) y 6,5 como máximo.
 [NOISE-SAMPLE.md](NOISE-SAMPLE.md) tiene la lista y el método. Desde un clon de este repositorio, `python3 tools/sample_run.py <your clones>` lo mide en los tuyos.
 
 No dice nada sobre cuánto malware real detecta: no descargué ninguno. Las pruebas usan archivos sintéticos
