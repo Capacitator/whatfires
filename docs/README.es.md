@@ -80,19 +80,20 @@ Lista completa con gravedades: [WHAT-IT-CHECKS.md](WHAT-IT-CHECKS.md).
 
 ## ¿Cuánto ruido hace?
 
-Lo ejecuté en la versión más nueva de 474 repositorios populares de código abierto, elegidos a mano de 18 campos, y con sus errores corregí las reglas.
-Después, en otros 90, sin cambiar nada:
+Versión 0.4.0 sobre el commit más nuevo de 764 repositorios de código abierto, 2 de enero de 2027. Los primeros 474 son populares, los elegí a mano y con ellos corregí las reglas,
+así que esa columna sale mejor de lo que debería. Los demás vinieron después:
 
-| hallazgo más grave | 474 repositorios | otros 90 |
-|---|---|---|
-| **high** | 15 (3%) | 3 (3%) |
-| **medium** | 124 (26%) | 35 (39%) |
-| info o nada | 335 (71%) | 52 (58%) |
+| hallazgo más grave | 474 populares, usados para ajustar | otros 90 populares | 100 populares, elegidos por búsqueda | 100 pequeños (20 a 300 estrellas) |
+|---|---|---|---|---|
+| **high** | 20 (4%) | 2 (2%) | 3 | 2 |
+| **medium** | 140 (30%) | 37 (41%) | 18 | 24 |
+| info o nada | 314 (66%) | 51 (57%) | 79 | 74 |
 
-De los 22 hallazgos high, dos eran afirmaciones falsas. Los demás son correctos e inofensivos: un devcontainer privilegiado o que descarga y ejecuta un
-instalador, pruebas que inician PowerShell codificado, `enableAllProjectMcpServers`. Medium significa que vale la pena mirarlo: hooks de Claude Code, dependencias
-de git, servidores MCP, otros servidores de paquetes, workflows arriesgados. Un análisis tardó 0,16 segundos (mediana) y 3 como máximo.
-[NOISE-SAMPLE.md](NOISE-SAMPLE.md) tiene la lista y el método. Ejecuta `python3 tools/sample_run.py <your clones>` para medirlo en los tuyos.
+De los 37 hallazgos high, uno es una afirmación falsa: una prueba comprueba que `rm -rf ~` se rechaza, y whatfires lo toma por un comando. Otros dos eran falsos en una primera
+ejecución y están corregidos. Los demás son correctos e inofensivos: contenedores con todos los privilegios, devcontainers que descargan y ejecutan un instalador, pruebas que inician
+PowerShell codificado. Medium significa que vale la pena mirarlo: un Dockerfile con `curl ... | sh`, dependencias de git, hooks de Claude Code, servidores MCP, workflows arriesgados.
+Un análisis tardó 0,18 segundos (mediana) y 5 como máximo.
+[NOISE-SAMPLE.md](NOISE-SAMPLE.md) tiene la lista y el método. Desde un clon de este repositorio, `python3 tools/sample_run.py <your clones>` lo mide en los tuyos.
 
 No dice nada sobre cuánto malware real detecta: no descargué ninguno. Las pruebas usan archivos sintéticos
 creados a partir de las *técnicas* de informes públicos, además de pruebas con entradas hostiles (archivos enormes, enlaces simbólicos, códigos de escape, JSON incorrecto).

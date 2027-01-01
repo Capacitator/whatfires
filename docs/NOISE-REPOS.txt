@@ -1,4 +1,4 @@
-# The repositories behind NOISE-SAMPLE.md, all on GitHub, at their newest commit on 24 Dec 2026.
+# The repositories behind NOISE-SAMPLE.md, all on GitHub, at their newest commit on 2 Jan 2027.
 
 # 474 repositories, used to fix the rules
 js-ts-lib: facebook/react vuejs/core vuejs/vue sveltejs/svelte angular/angular preactjs/preact solidjs/solid lit/lit
@@ -102,3 +102,24 @@ hobby-popular: jarun/nnn dylanaraps/neofetch nvbn/thefuck abhisheknaiidu/awesome
   sirupsen/logrus siyuan-note/siyuan slidevjs/slidev sphinx-doc/sphinx spotify/luigi squidfunk/mkdocs-material standard/standard
   tailwindlabs/headlessui three-types/three-ts-types ueberdosis/tiptap usememos/memos valkey-io/valkey winstonjs/winston
   withastro/starlight xunit/xunit zed-industries/zed
+
+# 100 popular ones picked by GitHub search, added on 2 Jan 2027
+ajv-validator/ajv akaunting/akaunting algorithmzuo/algorithm-journey apache/commons-lang Atmosphere/atmosphere
+autobrr/autobrr ayangweb/EcoPaste AzuraCast/AzuraCast binaricat/Netcatty bmaltais/kohya_ss BornToBeRoot/NETworkManager
+bpampuch/pdfmake build123d/build123d carbon-language/carbon-lang cefsharp/CefSharp ChiefGyk3D/Clouds-Against-Humanity
+context-dot-dev/blood-browser crowdsecurity/crowdsec dbeaver/dbeaver DDDMUC/dsh-free-search ddnexus/pagy
+django-commons/django-debug-toolbar dokan-dev/dokany endroid/qr-code erkamyaman/rust-anything fishercoder1534/Leetcode
+fission/fission flippercloud/flipper freescout-help-desk/freescout FullHuman/purgecss gitextensions/gitextensions
+github/explore glanderness/BeefTV go-shiori/shiori gollum/gollum hatchet-dev/hatchet heroui-inc/heroui
+highlightjs/highlight.js HIllya51/LunaTranslator homeassistant-ai/ha-mcp horsicq/Detect-It-Easy ilya-zlobintsev/LACT
+jnunemaker/httparty jstedfast/MailKit Julow/Unexpected-Keyboard kenzok8/openwrt-packages kestra-io/kestra
+kovidgoyal/kitty lbjlaq/Antigravity-Manager lostisland/faraday LycheeOrg/Lychee mg-chao/snow-shot Minireel/HGhub
+miroslavpejic85/mirotalksfu mledoze/countries mne-tools/mne-python netbirdio/netbird nvdriver/nvdriver
+NVIDIA/SkillEvaluator onnxsim/onnxsim openai-php/laravel opnsense/core padrino/padrino-framework PaperMC/Paper
+pascalorg/editor phcode-dev/phoenix PHPOffice/PhpSpreadsheet ponylang/ponyc presidentbeef/brakeman
+prometheus-community/windows_exporter prometheus/pushgateway pyca/cryptography Querz/mcaselector
+ranxianglei/billion-context reactiveui/ReactiveUI reactiveui/refit RPCS3/rpcs3 Ruben2776/PicView saadkamal/opensky
+sandboxie-plus/Sandboxie scarsty/kys-cpp scriban/scriban simplecov-ruby/simplecov soxoj/maigret squid-cache/squid
+stencil-hq/tern storytold/soundcraft strawberrymusicplayer/strawberry stride3d/stride termux/termux-x11 trymirai/uzu
+tscircuit/tscircuit Tyrrrz/YoutubeExplode unopim/unopim VUILabsAI/Luna-Translator we-promise/sure wechaty/wechaty
+wenzhixin/bootstrap-table yagop/node-telegram-bot-api zheznanohana/nekodrop

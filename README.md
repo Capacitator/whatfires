@@ -82,18 +82,18 @@ Full list with severities: [docs/WHAT-IT-CHECKS.md](https://github.com/Capacitat
 
 ## How noisy is it?
 
-I ran it on the newest version of 474 popular open-source repos, picked by hand from 18 fields, and used what it got wrong to fix the rules.
-Then on 90 others, without changing anything:
+Version 0.4.0 on the newest commit of 764 open source repos, 2 Jan 2027. The first 474 are popular ones that I picked by hand and used to fix the rules, so that column
+is friendlier than it should be. The others came later:
 
-| highest finding | 474 repos | 90 other repos |
-|---|---|---|
-| **high** | 15 (3%) | 3 (3%) |
-| **medium** | 124 (26%) | 35 (39%) |
-| info or nothing | 335 (71%) | 52 (58%) |
+| highest finding | 474 popular, used for tuning | 90 other popular | 100 popular, picked by search | 100 small (20 to 300 stars) |
+|---|---|---|---|---|
+| **high** | 20 (4%) | 2 (2%) | 3 | 2 |
+| **medium** | 140 (30%) | 37 (41%) | 18 | 24 |
+| info or nothing | 314 (66%) | 51 (57%) | 79 | 74 |
 
-Of the 22 high findings, two were wrong statements. The others are right, and harmless: a devcontainer that is privileged or downloads and runs an installer,
-tests that start encoded PowerShell, `enableAllProjectMcpServers`. Medium means worth a look: Claude Code hooks, git dependencies, MCP servers,
-other package servers, risky workflows. A scan took 0.16 seconds in the middle, 3 at most.
+Of the 37 high findings, one is a wrong statement: a test checks that `rm -rf ~` is refused, and whatfires takes it for a command. Two more in the last columns were wrong
+in a first run and are fixed. The others are right, and harmless: containers with full privileges, devcontainers that download and run an installer, tests that start encoded PowerShell.
+Medium means worth a look: a Dockerfile with `curl ... | sh`, git dependencies, Claude Code hooks, MCP servers, risky workflows. A scan took 0.18 seconds in the middle, 5 at most.
 [docs/NOISE-SAMPLE.md](https://github.com/Capacitator/whatfires/blob/main/docs/NOISE-SAMPLE.md) has the list and the method. From a clone of this repo, `python3 tools/sample_run.py <your clones>` measures it on your own.
 
 It says nothing about how much real malware it catches: I did not download any. The tests use synthetic files
