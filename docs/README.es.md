@@ -68,6 +68,7 @@ Runs when you INSTALL dependencies (npm/pip/yarn ...)
 ```
 
 Sigue `node setup.js`, `npm run x` y `cd dir && node y` hasta los archivos incluidos en el repositorio, y nombra lo que reconoce allí, como una descarga o la lectura de tus claves SSH.
+De los archivos que esos scripts cargan con `require`, `import` o `source`, hasta dos pasos, solo notifica lo que es high.
 
 ## Qué comprueba
 
@@ -115,7 +116,8 @@ Lo que tiene whatfires: una lista ordenada por cuándo se ejecuta cada cosa, com
   ejecución automática parecía incorrecto. El JavaScript ofuscado dentro de archivos fuente normales está en su mayoría fuera de alcance.
 - Un `curl ... | sh` dentro de un script de instalación normal es común, así que los scripts que debes ejecutar a mano solo se notifican
   cuando parecen estar ocultando o robando algo, no solo descargando.
-- No mira lockfiles, Ruby, Xcode, JetBrains, Vim, Emacs, Nix, archivos de `just` o lefthook, Gradle ni Maven. Las comprobaciones de Dockerfile y Compose cubren descargas directas ejecutadas mediante una tubería, ADD remoto y opciones de privilegio literales de servicios, no toda la sintaxis de Docker/YAML.
+- Los comandos normales de `build`, `test` y `make` no se muestran, solo los arriesgados. Se saltan carpetas como `node_modules`, `vendor` y `dist`, salvo que un comando automático inicie un archivo que esté en una de ellas.
+- No mira lockfiles, Ruby, Xcode, JetBrains, Vim, Emacs, Nix, archivos de `just` o lefthook, Gradle ni Maven. En los Dockerfile busca descargas que se ejecutan en el acto y `ADD` desde una URL; en los archivos Compose, solo `privileged: true`.
 - El código desconocido pertenece a una VM o un contenedor, diga lo que diga esta herramienta.
 
 ## Úsalo antes de confiar en una carpeta
