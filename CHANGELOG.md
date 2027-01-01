@@ -1,9 +1,16 @@
 # Changelog
 
-## Not released yet
+## 0.4.0
 
-- Dockerfiles: a download that is piped into a shell, and `ADD` from a URL without a checksum. Compose files: `privileged: true`.
-  By @ramlokesh05 (#19).
+- Dockerfiles: a download that is run at once, and `ADD` from a URL without a checksum. Compose files: `privileged: true`.
+  By @ramlokesh05 (#19), with a small shell reader added later, so that `curl x | VAR=1 sh`, `sh -c "$(curl x)"` and heredocs are seen too.
+- `curl x | python3 -m json.tool` and the like only read a download, so they are no longer called high.
+- For scripts that start on open or install: sees downloads written in JavaScript and Python, and looks into the files that the script loads.
+- Settings at the top of the folder are read even when 20,000 other files come first.
+- Commands in `.vscode` or `.claude` of a project in a subfolder are followed into the scripts of that project.
+- A fake font or image that begins with the letters of a real one (`wOF2=1;...`) is reported.
+- No longer wrong about old PostScript fonts, and about editor programs from `vendor/` or `node_modules/` that are not in the repo.
+- The result no longer says that nothing runs on build: ordinary build and test commands were never listed.
 
 ## 0.3.0
 

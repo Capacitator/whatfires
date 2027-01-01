@@ -69,13 +69,14 @@ Runs when you INSTALL dependencies (npm/pip/yarn ...)
 ```
 
 It follows `node setup.js`, `npm run x` and `cd dir && node y` into files that ship in the repo, and names what it recognises there, such as a download or a read of your SSH keys.
+In files that those scripts load with `require`, `import` or `source`, two steps deep, it only reports what is high.
 
 ## What it checks
 
 VS Code tasks and settings, npm and Composer scripts, git dependencies (also in `overrides` and `resolutions`), `.npmrc`/`.yarnrc.yml`, devcontainers, build events
 of .NET projects, settings and hooks of Claude Code, Cursor and Gemini CLI, MCP configs (also VS Code and Codex), AI instruction files (invisible Unicode,
 hidden comments), `.envrc`, mise hooks, `setup.py`, `.pth` files, pip index overrides, pre-commit/Husky,
-Cargo configs, `.gitmodules`, fake font/image files that are really text, code hidden after long runs of spaces or in invisible characters,
+Cargo configs, Dockerfiles and Compose files, `.gitmodules`, fake font/image files that are really text, code hidden after long runs of spaces or in invisible characters,
 and active hooks or exec options inside a copied `.git` folder.
 Full list with severities: [docs/WHAT-IT-CHECKS.md](https://github.com/Capacitator/whatfires/blob/main/docs/WHAT-IT-CHECKS.md).
 
@@ -93,7 +94,7 @@ Then on 90 others, without changing anything:
 Of the 22 high findings, two were wrong statements. The others are right, and harmless: a devcontainer that is privileged or downloads and runs an installer,
 tests that start encoded PowerShell, `enableAllProjectMcpServers`. Medium means worth a look: Claude Code hooks, git dependencies, MCP servers,
 other package servers, risky workflows. A scan took 0.16 seconds in the middle, 3 at most.
-[docs/NOISE-SAMPLE.md](https://github.com/Capacitator/whatfires/blob/main/docs/NOISE-SAMPLE.md) has the list and the method. Run `python3 tools/sample_run.py <your clones>` to measure it on your own.
+[docs/NOISE-SAMPLE.md](https://github.com/Capacitator/whatfires/blob/main/docs/NOISE-SAMPLE.md) has the list and the method. From a clone of this repo, `python3 tools/sample_run.py <your clones>` measures it on your own.
 
 It says nothing about how much real malware it catches: I did not download any. The tests use synthetic files
 built from the *techniques* in public reports, plus hostile-input tests (huge files, symlinks, escape codes, bad JSON).
@@ -101,18 +102,13 @@ If you have a safe sample or a report with file contents, an issue or PR is very
 
 ## Does this already exist?
 
-Partly. [preflight](https://github.com/howardhsieh/preflight) and
-[repo-trust-scan](https://github.com/Uky0Yang/repo-trust-scan) also check a repo before you open it, and preflight knows places that whatfires does not,
-such as JetBrains startup tasks. [GuardDog](https://github.com/DataDog/guarddog) looks for malware in packages, and can also scan a folder.
+Partly. [preflight](https://github.com/howardhsieh/preflight) is the closest and a bit older. It also follows a command into the scripts it starts and publishes
+its own false alarm numbers, and it knows places that whatfires does not: JetBrains, Zed, Gradle and Maven wrappers, Nix. Try both.
+[repo-trust-scan](https://github.com/Uky0Yang/repo-trust-scan) and [clone-guard](https://github.com/SaqibInTech/vscode-clone-guard) also check a repo before you open it.
+[GuardDog](https://github.com/DataDog/guarddog) looks for malware in packages, and can also scan a folder.
 
-24 harmless folders with one trick each, plus the demo repo, went through all of them (24 Dec 2026). A tool gets a point for a finding about the trick above info level:
-
-| | whatfires | preflight | repo-trust-scan | GuardDog 3.2.0 | [clone-guard](https://github.com/SaqibInTech/vscode-clone-guard) |
-|---|---|---|---|---|---|
-| found, of 25 | 20 | 16 | 10 | 6 | 5 |
-
-Mind who made the test: the folders were made with the checks of whatfires in mind, and it found 19 before I added the 20th. Only whatfires found the poisoned `.git/config`, `.npmrc` and
-`pull_request_target` workflow; only preflight found the JetBrains task; only GuardDog looked into `node_modules`. None found obfuscated code in an ordinary source file.
+What whatfires has: a list ordered by when something runs, checks for a poisoned `.git/config`, `.npmrc` and `pull_request_target` workflows, and
+[a list of what it does not see](https://github.com/Capacitator/whatfires/blob/main/docs/WHAT-IT-CHECKS.md#not-covered-yet).
 
 ## Limits (please read)
 
@@ -120,7 +116,8 @@ Mind who made the test: the folders were made with the checks of whatfires in mi
   auto-run places looked wrong. Obfuscated JavaScript inside ordinary source files is mostly out of scope.
 - A `curl ... | sh` inside a normal install script is common, so scripts you must run by hand are only reported
   when they look like hiding or stealing, not just downloading.
-- It does not look at lockfiles, Ruby, Xcode, JetBrains, Vim, Emacs, Nix, `just` or lefthook files, Gradle or Maven. Dockerfile and Compose checks cover direct download pipelines, remote ADD and literal privileged service settings, not every Docker/YAML syntax.
+- Ordinary `build`, `test` and `make` commands are not listed, only risky ones. Folders such as `node_modules`, `vendor` and `dist` are skipped, unless an auto-run command starts a file in one.
+- It does not look at lockfiles, Ruby, Xcode, JetBrains, Vim, Emacs, Nix, `just` or lefthook files, Gradle or Maven. In Dockerfiles it looks for downloads that are run at once and for `ADD` from a URL, in Compose files only for `privileged: true`.
 - Unknown code belongs in a VM or container, whatever this tool says.
 
 ## Use it before you trust a folder
@@ -154,7 +151,7 @@ python3 -m unittest discover -s tests -v
 python3 tools/render_svg.py examples/fake-interview-repo docs/demo.svg   # regenerate the picture
 ```
 
-See [CONTRIBUTING.md](https://github.com/Capacitator/whatfires/blob/main/CONTRIBUTING.md). New detectors are the best contribution, and the ones in
-[docs/GOOD-FIRST-ISSUES.md](https://github.com/Capacitator/whatfires/blob/main/docs/GOOD-FIRST-ISSUES.md) are a good place to start.
+See [CONTRIBUTING.md](https://github.com/Capacitator/whatfires/blob/main/CONTRIBUTING.md). New detectors are the best contribution, and the
+[good first issues](https://github.com/Capacitator/whatfires/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are a good place to start.
 
 MIT licensed.

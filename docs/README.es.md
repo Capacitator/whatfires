@@ -71,10 +71,10 @@ Sigue `node setup.js`, `npm run x` y `cd dir && node y` hasta los archivos inclu
 
 ## Qué comprueba
 
-Tareas y ajustes de VS Code, scripts de npm y Composer, dependencias de git, `.npmrc`/`.yarnrc.yml`, devcontainers, eventos de
+Tareas y ajustes de VS Code, scripts de npm y Composer, dependencias de git (también en `overrides` y `resolutions`), `.npmrc`/`.yarnrc.yml`, devcontainers, eventos de
 compilación de proyectos .NET, ajustes y hooks de Claude Code, Cursor y Gemini CLI, configuraciones MCP (también VS Code y Codex), archivos de instrucciones para IA (Unicode invisible,
 comentarios ocultos), `.envrc`, hooks de mise, `setup.py`, archivos `.pth`, anulaciones del índice de pip, pre-commit/Husky,
-configuraciones de Cargo, `.gitmodules`, archivos falsos de fuentes/imágenes que en realidad son texto, código oculto tras largas series de espacios o en caracteres invisibles,
+configuraciones de Cargo, archivos Dockerfile y Compose, `.gitmodules`, archivos falsos de fuentes/imágenes que en realidad son texto, código oculto tras largas series de espacios o en caracteres invisibles,
 y hooks activos u opciones de ejecución dentro de una carpeta `.git` copiada.
 Lista completa con gravedades: [WHAT-IT-CHECKS.md](WHAT-IT-CHECKS.md).
 
@@ -100,10 +100,13 @@ Si tienes una muestra segura o un informe con contenidos de archivos, un issue o
 
 ## ¿Existe ya algo así?
 
-En parte. [preflight](https://github.com/howardhsieh/preflight) y [repo-trust-scan](https://github.com/Uky0Yang/repo-trust-scan) también revisan un
-repositorio antes de abrirlo. [GuardDog](https://github.com/DataDog/guarddog) busca malware en paquetes y también puede analizar una carpeta.
-En 25 carpetas de prueba, whatfires encontró 20, preflight 16, repo-trust-scan 10 y GuardDog 6; el
-[README en inglés](../README.md#does-this-already-exist) explica cómo se midió y qué encontraron solo los otros.
+En parte. [preflight](https://github.com/howardhsieh/preflight) es el más parecido y un poco más antiguo. También sigue un comando hasta los scripts que inicia, publica
+sus propias cifras de falsas alarmas y conoce lugares que whatfires no: JetBrains, Zed, Gradle y Maven, Nix. Prueba los dos.
+[repo-trust-scan](https://github.com/Uky0Yang/repo-trust-scan) y [clone-guard](https://github.com/SaqibInTech/vscode-clone-guard) también revisan un repositorio antes de abrirlo.
+[GuardDog](https://github.com/DataDog/guarddog) busca malware en paquetes y también puede analizar una carpeta.
+
+Lo que tiene whatfires: una lista ordenada por cuándo se ejecuta cada cosa, comprobaciones de `.git/config`, `.npmrc` y workflows `pull_request_target`, y
+[una lista de lo que no ve](WHAT-IT-CHECKS.md#not-covered-yet).
 
 ## Límites (léelos, por favor)
 
@@ -146,6 +149,6 @@ python3 tools/render_svg.py examples/fake-interview-repo docs/demo.svg   # regen
 ```
 
 Consulta [CONTRIBUTING.md](../CONTRIBUTING.md). Los nuevos detectores son la mejor contribución, y los de
-[GOOD-FIRST-ISSUES.md](GOOD-FIRST-ISSUES.md) son un buen lugar para empezar.
+los [good first issues](https://github.com/Capacitator/whatfires/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) son un buen lugar para empezar.
 
 Licencia MIT.
