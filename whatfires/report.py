@@ -67,8 +67,8 @@ def render_text(report: Report, color: bool = False, min_severity: str = "info")
     elif not shown and report.findings:
         out.append(f"No findings at or above {min_severity} severity.")
     elif not shown:
-        out.append(c("green", "Nothing in this folder runs by itself on open, install or build that this tool knows about."))
-        out.append(c("dim", "That is not a guarantee: it only checks the places listed in docs/WHAT-IT-CHECKS.md."))
+        out.append(c("green", "Nothing that this tool knows about runs by itself on open or install, and no build or test command looked risky."))
+        out.append(c("dim", "Ordinary build and test commands are not listed. And it is not a guarantee: only the places in docs/WHAT-IT-CHECKS.md are checked."))
     for when in WHEN_ORDER:
         group = [f for f in shown if f.when == when]
         if not group:

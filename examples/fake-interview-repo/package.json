@@ -7,6 +7,6 @@
   },
   "dependencies": {
     "express": "^4.18.0",
-    "ui-helpers": "github:example-invalid/ui-helpers"
+    "ui-helpers": "git+https://git.example.invalid/ui-helpers.git"
   }
 }

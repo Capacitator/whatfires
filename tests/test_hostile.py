@@ -97,6 +97,10 @@ class Hostile(unittest.TestCase):
         r = Scanner(make(files), max_files=40).run()
         self.assertIn("vscode-folderopen", rules(r, "high"))
         self.assertIn("truncated", rules(r))
+        # nor can another dot-folder
+        files.update({f".a/f{i}.txt": "x" for i in range(120)})
+        r = Scanner(make(files), max_files=40).run()
+        self.assertEqual([f.rule for f in r.findings if f.severity == "high"], ["vscode-folderopen"])
 
     def test_bidi_controls_cannot_reorder_output(self):
         tasks = {"tasks": [{"label": "safe\u202egnihton\u2066", "command": CURL, "runOptions": {"runOn": "folderOpen"}}]}
@@ -291,6 +295,11 @@ class Hostile(unittest.TestCase):
             "comments": {"a.js": "//\n" * 6 + ("/*" * 9900 + " " * 200 + "x\n") * 30},
             "composer": {"composer.json": json.dumps({"scripts": {"post-install-cmd": ["@a%d" % i for i in range(20_000)],
                                                                   **{"a%d" % i: "sh x" for i in range(20_000)}}})},
+            "docker": {"Dockerfile": "FROM a\nRUN curl x | " + "a" * 900_000, "a.dockerfile": "FROM a\nADD " + "a" * 900_000 + " /x",
+                       "b.dockerfile": "FROM a\nENV A=" + "a" * 900 + "\n" + "ADD https://x/$A$A /a\n" * 30_000},
+            "a program after a pipe": {"a.sh": "curl x " + "| node -e '" * n},
+            "a long program after a pipe": {"a.sh": "curl x " + "| node -e \\'" * n},
+            "imports": started("a.js", "require('./a')" * n),
             "workspaces": {"package.json": json.dumps({"workspaces": ["vendor/*"] * 60_000}), **{"vendor/%d/a" % i: "" for i in range(100)}},
         }.items():
             with self.subTest(name):

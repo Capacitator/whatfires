@@ -9,6 +9,8 @@ import tokenize
 from bisect import bisect_left
 from functools import lru_cache
 
+from .shell import RUNS_TEXT
+
 MAX_READ = 1_000_000  # bytes; bigger files are not read whole
 _COMMENT = re.compile("//[^\n\r\u2028\u2029]*")  # VS Code ends a line at each of these four
 
@@ -93,6 +95,7 @@ def clip(s: str, width: int = 140) -> str:
 
 # --- command analysis -----------------------------------------------------
 
+DOWNLOADS_SOMETHING = "downloads something from the network"
 _DELETES_HOME = "recursively deletes your home or root folder"
 _SHELLS = r"(?:ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|iex|invoke-expression|powershell|pwsh"
 _THROWAWAY = (
@@ -106,6 +109,10 @@ _THROWAWAY = (
 _VIA = r"(?:(?:sudo|env|exec|nohup)\s+(?:-u\s+root\s+|-[\w-]+\s+|\w+=[^\s|;&]*\s+)*)*(?:/[\w./-]*/)?"
 _SUBST = r"['\"]?(?:\$\(|`)\s*(?:curl|wget)\b"
 
+# A program on the command line that only reads what comes in: | python3 -m json.tool, | node -pe "JSON.parse(...)"
+_ONLY_READS = (rf"(?:\s+-[\w-]+){{0,3}}?\s+(?:-m\s+json\.tool\b|-(?:c|\w{{0,3}}[ep])\s{{0,9}}(?:'(?:(?!{RUNS_TEXT.pattern})[^'\n]){{0,2000}}'|"
+               rf"\"(?:(?!{RUNS_TEXT.pattern})(?:[^\"\\\n]|\\.)){{0,2000}}\"))")
+
 _FETCH = ("curl", "wget", "iwr", "invoke-webrequest", "irm", "fetch")
 
 # (words, regex, severity, reason). Evaluated on each line of a command or a whole script file, if the text has one of the
@@ -113,8 +120,16 @@ _FETCH = ("curl", "wget", "iwr", "invoke-webrequest", "irm", "fetch")
 # "[^\n]*" between them, a long line full of "curl |" would take the square of its length. For the same reason no regex
 # here may run on over the place where its next match can start: 25 KB of "sh -sh -sh" took 4 seconds.
 COMMAND_RULES = [
-    (_FETCH, (rf"\b(?:{'|'.join(_FETCH)})\b", rf"\|\s*{_VIA}(?:{_SHELLS})\b"),
+    (_FETCH, (rf"\b(?:{'|'.join(_FETCH)})\b", rf"\|\s*{_VIA}(?:(?:ba|z|da|k)?sh\b|iex\b|invoke-expression\b|powershell\b|pwsh\b|"
+              rf"(?:python[\d.]*(?![\d.])|node|perl|ruby)\b(?!{_ONLY_READS}))"),
      "high", "downloads from the network and pipes it straight into an interpreter"),
+    (_FETCH, (rf"\b(?:{'|'.join(_FETCH)})\b", rf"\|\s*{_VIA}(?:{_SHELLS})\b"), "medium", DOWNLOADS_SOMETHING),
+    (("fetch", "axios", "urllib", "urlopen", "requests", "httpx"),
+     r"(?<![.\w])(?:exec|eval)\s{0,9}\(\s{0,9}(?:await\s{1,9}|\(\s{0,9}|compile\s{0,9}\(\s{0,9}){0,5}(?:fetch|axios|urllib|urlopen|requests|httpx)\b",
+     "high", "downloads from the network and runs it"),
+    (("fetch", "axios"), (r"(?<![.\w])fetch\s{0,9}\(|\baxios\b", r"\.then\s{0,9}\(\s{0,9}(?:eval\b|\(?\s{0,9}\w{1,50}\s{0,9}\)?\s{0,9}=>\s{0,9}\(?\s{0,9}"
+                          r"(?:eval\s{0,9}\(|new\s+Function|(?:require\s{0,9}\(['\"](?:node:)?vm['\"]\)|\bvm)\s{0,9}\.\s{0,9}run))"),
+     "high", "downloads from the network and runs it"),
     (("curl", "wget"), rf"(?:(?<![\w-])(?:ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|\beval)\s+(?:-\w+\s+)*{_SUBST}|"
      r"(?:\b(?:ba|z|da|k)?sh|bash|zsh|source|\.)\s+<\(\s*(?:curl|wget)\b",
      "high", "downloads from the network and runs it through a shell substitution"),
@@ -136,7 +151,7 @@ COMMAND_RULES = [
     ((".ssh",), (r"\.ssh\b", r"(?<![\w.-])id_(?:rsa|ed25519)\b(?!\.pub)"),
      "high", "reads credential, browser or crypto-wallet locations"),
     (_FETCH[:-1], (rf"\b(?:{'|'.join(_FETCH[:-1])})\b", r"https?://"),
-     "medium", "downloads something from the network"),
+     "medium", DOWNLOADS_SOMETHING),
     (("base64",), (r"base64\s+(?:-d|--decode|-D)\b", rf"\|\s*{_VIA}(?:{_SHELLS})\b"),
      "high", "decodes hidden data and runs it"),
     (("eval", "exec", "function"), r"\b(?:eval|exec|new\s+Function)\s*\(\s*(?:compile\s*\(\s*)?(?:(?:base64|zlib|marshal|codecs)\.|atob\s*\(|"
@@ -270,10 +285,19 @@ def _analyze(text, path):
             if (sev, why) not in out:
                 out.append((sev, why))
     if any(why.startswith("downloads from") for _, why in out):  # says it all
-        out = [r for r in out if r[1] != "downloads something from the network"]
+        out = [r for r in out if r[1] != DOWNLOADS_SOMETHING]
     if _URL.search(text) and any(h in low for h in _THROWAWAY):
         out.append(("medium", "uses a throw-away hosting, paste or webhook domain"))
     return out
+
+
+# How programs download. Ordinary in most source files, so only asked about scripts that run on open or on install.
+_DOWNLOADS = re.compile(r"\bhttps?\.(?:get|request)\s{0,9}\(|(?<![.\w])(?:(?:globalThis|window)\.)?fetch\s{0,9}\(|\baxios\b|\bnode-fetch\b|\burlopen\s{0,9}\(|"
+                        r"\burlretrieve\s{0,9}\(|\brequests\.(?:get|post|request|Session)\b|\bhttpx\.|\bhttp\.client\b|\bNet::HTTP\b|\bfile_get_contents\s{0,9}\(\s{0,9}['\"]https?:")
+
+
+def downloads(text: str) -> bool:
+    return bool(_DOWNLOADS.search(text))
 
 
 _RUN_WS = re.compile(r"[ \t]{80,}")
