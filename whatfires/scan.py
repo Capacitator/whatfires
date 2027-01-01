@@ -1394,15 +1394,18 @@ class Scanner:
         if head.startswith(b"version https://git-lfs.github.com/spec"):
             return  # Git LFS pointer file, not a disguised payload
         printable = sum(1 for b in head if 32 <= b < 127 or b in (9, 10, 13))
-        # the first letters of a WOFF or a GIF can also begin a program: wOF2=1;require("child_process")
-        if magics and head.startswith(magics) and (ext == ".pdf" or printable / len(head) < 0.95):
+        # The first letters of a WOFF or a GIF can also begin a program, wOF2=1;require("child_process"),
+        # with not a single binary byte after them. A real picture can go on with a long description in plain text. Or a
+        # comment that skips the binary part: GIF89a/*...*/=1;
+        if magics and head.startswith(magics) and not re.match(rb"(?:GIF8[79]a|wOF[2F]|OTTO)\s*(?:/\*|[=;(]\s*[!-~])", head) and (
+                ext == ".pdf" or printable < len(head)):
             return
         if re.match(rb"\x80\x01..\x00\x00%!PS-AdobeFont-", head, re.S):
             return  # an old PostScript font with the wrong name; no shell, Node or Python reads on after these bytes
         if len(head) < 64 and not re.search(rb"[(;={|<`$&]|\b(?:import|curl|wget|https?)\b", head):
             return  # an empty file or a placeholder, no room for a payload
         in_tests = bool(re.search(r"(?:^|/)(?:(?:[\w-]+-)?tests?|specs?|fixtures?|testdata|__\w+__)/", rel.lower()))
-        if printable / len(head) >= 0.95:
+        if printable / len(head) >= 0.95 or magics and head.startswith(magics):
             self.add("medium" if in_tests else "high", "build", "disguised-file", f"{ext} file is really plain text/code", rel, 0,
                      "a real font/image/media file starts with binary magic bytes; this one does not "
                      "(attackers hide JavaScript in fake font and image files)", head[:100].decode("ascii", "replace"))

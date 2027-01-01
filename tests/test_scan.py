@@ -1117,6 +1117,11 @@ class StartedScriptTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(rules(scan({name: magic + code}), "high"), {"disguised-file"})
         self.assertEqual(scan({"a.pdf": "%PDF-1.4\n" + "1 0 obj << /Type /Catalog >> endobj\n" * 30, "a.gif": b"GIF89a\x01\x00\x01\x00\x80\x00\x00" + b"\0" * 30}).findings, [])
+        self.assertEqual(rules(scan({"a.gif": b"GIF89a/*" + b"\0\xff" * 400 + b"*/=1;run()"}), "high"), {"disguised-file"})
+        # pictures and music with a long description at the start
+        text = b'<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>' * 20
+        self.assertEqual(scan({"a.png": b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x10iTXt" + text, "a.mp3": b"ID3\3\0\0\0\0PRIV\0" + text,
+                               "a.gif": b"GIF89aX\2X\2\xf7\1\0!\xff\x0bXMP Data" + text, "a.jpg": b"\xff\xd8\xff\xe1\3" + text}).findings, [])
         task = json.dumps({"tasks": [{"label": "x", "command": "node a.woff2", "runOptions": {"runOn": "folderOpen"}}]})
         self.assertIn("vscode-folderopen", rules(scan({".vscode/tasks.json": task, "a.woff2": b"wOF2\0\1\2\3" * 50}), "high"))
 
