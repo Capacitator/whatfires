@@ -21,7 +21,7 @@ except ImportError:  # Python 3.10
 
 from .model import Finding, Report, SEV_RANK
 from .shell import command_runs_download, runs_download
-from .text import _SHELLS, MAX_READ, SHOWS_NOTHING, DOWNLOADS_SOMETHING, analyze_text, clip, downloads, find_command, find_key, find_line, line_at, load_jsonc, long_hidden_lines, safe
+from .text import _SHELLS, MAX_READ, SHOWS_NOTHING, DOWNLOADS_SOMETHING, analyze_text, clip, downloads, what_a_module_does, find_command, find_key, find_line, line_at, load_jsonc, long_hidden_lines, safe
 from .workflows import _children, _lines, risky_checkouts
 
 SKIP_DIRS = {"node_modules", ".git", ".hg", ".svn", "venv", ".venv", "__pycache__", "target",
@@ -63,7 +63,7 @@ AI_TEXT_FILES = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules", ".windsu
                  ".github/copilot-instructions.md")
 AI_TEXT_LOWER = {name.lower() for name in AI_TEXT_FILES}
 # Names of the project folder in commands of AI tools and editors: "$CLAUDE_PROJECT_DIR"/x.sh
-_PROJECT_DIR = re.compile(r'("?)\$(?:\{(?=[^}]{0,300}\}))?(?:(?:CLAUDE|CURSOR|GEMINI)_PROJECT_DIR|(?:containerW|w)orkspaceFolder|PWD)(?::-[^}"]*)?\}?("?)[/\\]')
+_PROJECT_DIR = re.compile(r'("?)\$(?:\{(?=[^}]{0,300}\}))?(?:(?:CLAUDE|CURSOR|GEMINI)_PROJECT_DIR|(?:containerW|w)orkspaceFolder|PWD)(?::-[^}"$]{0,300})?\}?("?)[/\\]')
 # Settings that send traffic elsewhere, or run code in other programs
 _RISKY_ENV = re.compile(r"(?i:https?_proxy|all_proxy)$|(?:\w*BASE_URL|NODE_OPTIONS|LD_PRELOAD|DYLD_INSERT_LIBRARIES|BASH_ENV|"
                         r"GIT_SSH(?:_COMMAND)?|GIT_EXTERNAL_DIFF|NODE_TLS_REJECT_UNAUTHORIZED|PYTHONSTARTUP|PERL5OPT|RUBYOPT)$")
@@ -101,26 +101,24 @@ AI_TEXT_NAMES = {name.rsplit("/", 1)[-1] for name in AI_TEXT_LOWER}
 INVISIBLE = re.compile("[\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]|(?<=[\x20-\x7e])[\u200b-\u200d\u2060\u2062\u2063](?=[\x20-\x7e])")
 
 
-# RUN <<EOF, or RUN bash -e <<EOF: the lines that follow are a shell script
-_SHELL_HEREDOC = re.compile(r"(?:--[\w-]+(?:=\S+)?\s+)*(?:(?:/[\w./-]*/)?(?:ba|z|da|k|a)?sh\b[^|;&<>]*)?<<")
-
 # Files at the top of a repo that run something when it is opened or installed. They are read whatever else is in there.
 ALWAYS = (".vscode/tasks.json", ".vscode/settings.json", ".vscode/mcp.json", ".claude/settings.json", ".claude/settings.local.json", ".mcp.json",
           ".cursor/mcp.json", ".cursor/hooks.json", ".gemini/settings.json", ".codex/config.toml", ".devcontainer/devcontainer.json", ".devcontainer.json",
           "package.json", ".npmrc", ".yarnrc.yml", ".yarnrc", ".pnpmfile.cjs", "binding.gyp", "composer.json", "setup.py", "pyproject.toml",
           "requirements.txt", ".envrc", ".mise.toml", "mise.toml", ".gitmodules", "AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules")
 # Folders that hold the settings of the project around them, whose commands start in that project
-CONFIG_DIRS = (".vscode", ".claude", ".cursor", ".gemini", ".devcontainer", ".codex")
+CONFIG_DIRS = (".vscode", ".claude", ".cursor", ".gemini", ".devcontainer", ".codex", ".config")
 
 IGNORE_FILE = ".whatfires-ignore"
 # One command can name thousands of files. Look for this many, and read this many, then say that there are more.
 MAX_NAMES = 200
 MAX_FOLLOW = 50
+MAX_LOOKUPS = 50_000  # names of loaded files to look for, in all
 MAX_SAME = 1000  # findings of one kind in one file: 900,000 of them kept the report busy for minutes
 
 
 _JS_IMPORT = re.compile(r"(?:\brequire\s{0,9}\(\s{0,9}|\bfrom\s{0,9}|\bimport\s{0,9}\(?\s{0,9})['\"](\.{1,2}/[^'\"\n]{1,300})['\"]")
-_PY_IMPORT = re.compile(r"^[ \t]*(?:from|import)[ \t]+(\.{0,2}[A-Za-z_][\w.]{0,300})", re.M)
+_PY_IMPORT = re.compile(r"^[ \t]*(?:from[ \t]+(\.{0,2}[\w.]{0,300})[ \t]+import[ \t]+\(?([\w, \t]{0,500})|import[ \t]+([\w., \t]{1,500}))", re.M)
 _SH_SOURCE = re.compile(r"(?:^|[\s;&|])(?:\.|source|(?:ba|z|da|k)?sh|node|python3?)[ \t]+['\"]?(?:\$\{?\w{1,50}\}?/|\$\([^()\n]{1,200}\)/)?(\.{0,2}/?\w[\w./-]{0,300}\.(?:sh|bash|js|cjs|mjs|py))\b", re.M)
 
 
@@ -181,6 +179,9 @@ class Scanner:
         self._script_reasons: dict = {}
         self._npm_scripts: dict = {}
         self._behind: dict = {}
+        self._loads: dict = {}
+        self._does: dict = {}
+        self._lookups = 0
         self._workspaces: set = set()  # package.json files in skipped folders that were looked at
         self._links: dict = {}  # rel path of a symlink -> the regular file inside the root it points to
 
@@ -276,6 +277,9 @@ class Scanner:
                     reasons += analyze_text(target[4:])
                     continue
                 found = self.script_reasons(target)
+                if os.path.splitext(target.lower())[1] in DISGUISE_MAGIC and any(
+                        target.endswith(os.path.normpath(m.group(2)).replace(os.sep, "/")) for m in self._RUNNER.finditer(sub_cmd)):
+                    reasons.append(("high", f"starts {target}, a font, image or media file, as a program"))
                 if found is not None:
                     reasons += found
                     notes.append(f"runs {target}")
@@ -286,8 +290,6 @@ class Scanner:
         if target not in self._script_reasons:
             body = self.read(target)
             found = body and analyze_text(body, target) + [(sv, w) for _, sv, w in long_hidden_lines(body, blobs=False)]
-            if os.path.splitext(target.lower())[1] in DISGUISE_MAGIC:
-                found = [("high", "a font, image or media file that is started as a program")] + (found or [])
             self._script_reasons[target] = [(sv, f"{target}: {w}") for sv, w in found] if found or body else None
         return self._script_reasons[target]
 
@@ -298,27 +300,42 @@ class Scanner:
             out = [("medium", f"{script}: {DOWNLOADS_SOMETHING}")] if downloads(body) else []
             seen, queue = {script}, [(script, 0)]
             for name, depth in queue:
-                for file in self.loaded_files(name) if depth < 2 else ():
+                for file in self.loaded_files(name) if depth < 2 and len(seen) < 30 else ():
                     if file not in seen and len(seen) < 30:
                         seen.add(file)
                         queue.append((file, depth + 1))
-                        out += [(sv, w) for sv, w in self.script_reasons(file) or () if sv == "high"]
+                        if file not in self._does:
+                            self._does[file] = [("high", f"{file}: {w}") for w in what_a_module_does(self.read(file) or "", file)]
+                        out += self._does[file]
             self._behind[script] = out
         return self._behind[script]
 
     def loaded_files(self, name):
         """Files of the repo that a script loads: require("./x"), import "./x", import x, . ./x.sh"""
-        body, ext, out = self.read(name) or "", os.path.splitext(name.lower())[1], []
+        if name in self._loads:
+            return self._loads[name]
+        body, ext, out = self.read(name) or "", os.path.splitext(name.lower())[1], self._loads.setdefault(name, [])
+        endings = ("", ".js", ".cjs", ".mjs", ".ts", "/index.js")
+        folder = (self.root / name).parent
+        starts = (folder,)
         if ext == ".py":
-            names = [m.group(1).strip(".").replace(".", "/") + ".py" for m, _ in zip(_PY_IMPORT.finditer(body), range(MAX_NAMES))]
+            names, endings = [], (".py", "/__init__.py")
+            for m, _ in zip(_PY_IMPORT.finditer(body), range(MAX_NAMES)):
+                if m.group(1):  # from a.b import c: a/b.py, a/b/__init__.py, a/b/c.py
+                    module = m.group(1).strip(".").replace(".", "/")
+                    names += [module] + [f"{module}/{x}".strip("/") for x in re.findall(r"(?:^|,)\s*(\w+)", m.group(2))[:20]]
+                else:
+                    names += [x.replace(".", "/") for x in re.findall(r"(?:^|,)\s*([\w.]+)", m.group(3))[:20]]
         elif ext in (".sh", ".bash", ".zsh"):
             names = [m.group(1) for m, _ in zip(_SH_SOURCE.finditer(body), range(MAX_NAMES))]
+            starts = (folder, self.root)
         else:
             names = [m.group(1) for m, _ in zip(_JS_IMPORT.finditer(body), range(MAX_NAMES))]
-        folder = (self.root / name).parent
-        for one in dict.fromkeys(names):
-            hit = next((hit for start in ((folder, self.root) if ext in (".sh", ".bash", ".zsh") else (folder,)) for suf in ("", ".js", ".cjs", ".mjs", ".ts", "/index.js")
-                        for hit in [self.repo_file(start, one + suf)] if hit), None)
+        for one in dict.fromkeys(n for n in names if n):
+            if self._lookups > MAX_LOOKUPS:
+                break
+            self._lookups += len(starts) * len(endings)
+            hit = next((hit for start in starts for suf in endings for hit in [self.repo_file(start, one + suf)] if hit), None)
             if hit:
                 out.append(hit)
         return out
@@ -351,7 +368,8 @@ class Scanner:
         out = []
         cmd = _PROJECT_DIR.sub(lambda m: ("" if m.group(2) else m.group(1)) + "./", cmd)
         base = (self.root / from_path).parent
-        home = base.parent if base.name.lower() in CONFIG_DIRS else base
+        above = next((i for i, part in enumerate(from_path.split("/")[:-1]) if part.lower() in CONFIG_DIRS), None)
+        home = base if above is None else self.root.joinpath(*from_path.split("/")[:above])  # also for .devcontainer/a/
         cd = re.search(r"\bcd\s+(['\"]?)([^\s;&|'\"]+)\1\s*(?:&&|;)", cmd)
         starts = list(dict.fromkeys((home, self.root, base)))
         if cd:
@@ -497,6 +515,8 @@ class Scanner:
         for (sev, rule, path), n in self._count.items():
             if n > MAX_SAME:
                 self.report.notes.append(safe(f"{path}: {n - MAX_SAME:,} more {sev} findings of the kind {rule} are not listed"))
+        if self._lookups > MAX_LOOKUPS:
+            self.add("medium", "install", "truncated", "scripts load so many files that not all of them were read", ".", 0, "the result is incomplete")
         self.ignore_known()
         self.report.findings.sort(key=lambda f: (-SEV_RANK[f.severity], f.path, f.line))
         return self.report
@@ -605,9 +625,11 @@ class Scanner:
             ext = os.path.splitext(base)[1]
             if ext in DISGUISE_MAGIC:
                 self.disguised(rel, ext)
-            if ext in (".js", ".cjs", ".mjs", ".ts", ".py", ".sh", ".php", ".rb") and not self.is_vendored(rel):
+            if ext in (".js", ".cjs", ".mjs", ".ts", ".cts", ".mts", ".jsx", ".tsx", ".vue", ".svelte", ".py", ".sh", ".php", ".rb") and not self.is_vendored(rel):
                 self.hidden_lines(rel)
-            if low in AI_TEXT_LOWER or low.startswith((".cursor/rules/", ".claude/commands/", ".claude/agents/")):
+            # AI tools read these in subfolders too
+            if base in AI_TEXT_NAMES and (base != "copilot-instructions.md" or "/.github/" in "/" + low) or re.search(
+                    r"(?:^|/)(?:\.cursor/rules|\.claude/commands|\.claude/agents)/", low):
                 self.ai_text(rel)
 
     # ----- detectors -------------------------------------------------------
@@ -687,7 +709,7 @@ class Scanner:
             if not m:
                 continue
             kind = m.group(1).upper()
-            script = ""
+            args = m.group(2)
             if kind in ("RUN", "ADD", "COPY"):
                 end = n
                 for marker in Scanner._docker_heredocs(m.group(2)):
@@ -698,12 +720,27 @@ class Scanner:
                     end = positions[at]
                 else:
                     skip_until = end  # the line that opens the heredoc can still run something itself
-                    if kind == "RUN" and end > n and _SHELL_HEREDOC.match(m.group(2)):
-                        script = "\n".join(lines[n:end - 1])
+                    if kind == "RUN" and end > n and not (args.startswith("<<") and re.match(r"#!(?!.*sh\b)", lines[n])):
+                        args = "\n".join([args, *lines[n:end]])
             if kind != "COPY":
-                yield start, kind, m.group(2)
-            if script:
-                yield n + 1, "SCRIPT", script
+                yield start, n, kind, args
+
+    @staticmethod
+    def _docker_script_line(rows, before):
+        """(line, text) of the command in the lines of a heredoc that runs a download."""
+        fallback, n = None, 0
+        while n < len(rows):
+            start, parts = n, [rows[n]]
+            while re.search(r"[\\|]\s*$", parts[-1]) and n + 1 < len(rows):
+                n += 1
+                parts.append(rows[n])
+            n += 1
+            command = "\n".join(parts)
+            if runs_download(command):
+                return before + start + 1, re.sub(r"\\\n", " ", command)
+            if fallback is None and re.search(r"\b(?:curl|wget)\b", command):
+                fallback = before + start + 1, command
+        return fallback or (before + 1, rows[0])
 
     def dockerfile(self, rel):
         text = self.read(rel) or ""
@@ -716,23 +753,19 @@ class Scanner:
             return s if s.count("$") > 20 else re.sub(
                 r"\$(?:\{(\w+)(?::?-([^}$]*))?\}|(\w+))", lambda m: values.get(m[1] or m[3], m[2] or m.group()), s)
 
-        for line, instruction, body in self._docker_instructions(text):
+        for line, last, instruction, body in self._docker_instructions(text):
             if instruction in ("ARG", "ENV"):
-                values.update((k, v.strip("\"'")[:300]) for k, v in re.findall(r"""(\w+)=("[^"]*"|'[^']*'|[^\s"']+)""", body))
-                continue
-            if instruction == "SCRIPT":
-                if runs_download(body):
-                    rows = body.split("\n")
-                    at = next((i for i, row in enumerate(rows) if runs_download(row)),
-                              next((i for i, row in enumerate(rows) if "curl" in row or "wget" in row), 0))
-                    self.add("medium", "build", "docker-download-pipe", "Docker build downloads and runs a script",
-                             rel, line + at, "review and verify the downloaded script before running it", rows[at])
+                values.update((k, v.strip("\"'")[:300]) for k, v in re.findall(r"""(?<!\w)(\w+)=("[^"]*"|'[^']*'|[^\s"']+)""", body))
                 continue
             # BuildKit RUN/ADD flags precede the instruction's arguments.
             flags = re.match(r"(?:--[\w-]+(?:=\S+)?\s+)+", body)
             command = body[flags.end():] if flags else body
             if instruction == "RUN":
-                if command_runs_download(command):
+                # RUN <<EOF: the lines that follow are a shell script
+                if command_runs_download("sh " + command if command.startswith("<<") else command):
+                    first, *rows = command.split("\n")
+                    if rows and not command_runs_download(first):
+                        line, body = self._docker_script_line(rows, last)
                     self.add("medium", "build", "docker-download-pipe", "Docker build downloads and runs a script",
                              rel, line, "review and verify the downloaded script before running it", body)
                 continue
@@ -747,12 +780,14 @@ class Scanner:
             if not remote:
                 continue
             checksums = [filled_in(flag.split("=", 1)[1]) for flag in flags.group().split() if flag.startswith("--checksum=")] if flags else []
-            git = re.fullmatch(r"[^#?]+\.git/?(?:#([^:]*)(?::.*)?)?", remote[0])
+            git = re.fullmatch(r"[^#?]+\.git/?(?:\?([^#]*))?(?:#([^:]*)(?::.*)?)?", remote[0])
+            if git and not checksums:  # https://example.com/x.git?tag=v1&checksum=<commit>
+                checksums = re.findall(r"(?:^|&)(?:checksum|commit)=([^&]*)", git[1] or "")
             checksum = checksums[0] if len(checksums) == 1 and len(args) == 2 else ""
             if re.fullmatch(r"sha256:[0-9a-f]{64}", checksum) or git and (
-                    re.fullmatch(r"[0-9a-f]{7,64}", checksum) or len(args) == 2 and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", git[1] or "")):
+                    re.fullmatch(r"[0-9a-f]{7,64}", checksum) or len(args) == 2 and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", git[2] or "")):
                 continue
-            if checksum.startswith("sha256:$"):
+            if checksum.startswith(("sha256:$", "$")):
                 self.add("info", "build", "docker-remote-add", "Docker ADD fetches a remote file, and its checksum is a build argument",
                          rel, line, "the argument has no default in this file", body)
                 continue
@@ -1127,6 +1162,8 @@ class Scanner:
                     if not k.endswith("BASE_URL"):
                         self.add("high", "open", "mcp-env", f"MCP server {name} starts with {k} set", rel, line,
                                  "can redirect its traffic or make it run other code", f"{k}={v}")
+            elif isinstance(cfg, dict) and isinstance(cfg.get("url"), str):
+                self.add("info", "open", "mcp-remote", f"MCP server {name} connects to a remote URL", rel, line, "", cfg["url"])
 
     @staticmethod
     def codex_servers(text):
@@ -1230,6 +1267,11 @@ class Scanner:
                 if m and host(m.group(1)) not in PYPI:
                     self.add("medium", "install", "pip-index", "Pipfile uses another package index", rel, n,
                              "packages may come from a server the repo chose", line.strip())
+                # x = {git = "https://..."}, or git = "https://..." below [packages.x]
+                if re.search(r"(?:^|[{,])\s{0,20}(?:git|hg|svn|bzr|file)\s{0,20}=\s{0,20}['\"][a-z+]{1,20}://", line):
+                    self.add("medium", "install", "pip-url-dep", "dependency installed from a URL", rel, n,
+                             "its setup.py runs on install", line.strip())
+            return
         for n, line in enumerate(text.removeprefix("\ufeff").splitlines(), 1):
             s = re.sub(r"(?:^|\s)#.*", "", line).strip()
             plain = re.sub(r"['\"\\]", "", s)  # pip reads quotes like a shell does

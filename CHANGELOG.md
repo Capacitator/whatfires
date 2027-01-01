@@ -6,6 +6,7 @@
   By @ramlokesh05 (#19), with a small shell reader added later, so that `curl x | VAR=1 sh`, `sh -c "$(curl x)"` and heredocs are seen too.
 - `curl x | python3 -m json.tool` and the like only read a download, so they are no longer called high.
 - For scripts that start on open or install: sees downloads written in JavaScript and Python, and looks into the files that the script loads.
+- Looks for hidden code also in `.jsx`, `.tsx`, `.vue` and `.svelte`, for hidden text in the `AGENTS.md` and `CLAUDE.md` of subfolders, and for URL dependencies in a `Pipfile`.
 - Settings at the top of the folder are read even when 20,000 other files come first.
 - Commands in `.vscode` or `.claude` of a project in a subfolder are followed into the scripts of that project.
 - A fake font or image that begins with the letters of a real one (`wOF2=1;...`) is reported.

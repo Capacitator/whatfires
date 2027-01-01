@@ -9,7 +9,7 @@ import tokenize
 from bisect import bisect_left
 from functools import lru_cache
 
-from .shell import RUNS_TEXT
+from .shell import RUNS_INPUT
 
 MAX_READ = 1_000_000  # bytes; bigger files are not read whole
 _COMMENT = re.compile("//[^\n\r\u2028\u2029]*")  # VS Code ends a line at each of these four
@@ -109,9 +109,17 @@ _THROWAWAY = (
 _VIA = r"(?:(?:sudo|env|exec|nohup)\s+(?:-u\s+root\s+|-[\w-]+\s+|\w+=[^\s|;&]*\s+)*)*(?:/[\w./-]*/)?"
 _SUBST = r"['\"]?(?:\$\(|`)\s*(?:curl|wget)\b"
 
-# A program on the command line that only reads what comes in: | python3 -m json.tool, | node -pe "JSON.parse(...)"
-_ONLY_READS = (rf"(?:\s+-[\w-]+){{0,3}}?\s+(?:-m\s+json\.tool\b|-(?:c|\w{{0,3}}[ep])\s{{0,9}}(?:'(?:(?!{RUNS_TEXT.pattern})[^'\n]){{0,2000}}'|"
-               rf"\"(?:(?!{RUNS_TEXT.pattern})(?:[^\"\\\n]|\\.)){{0,2000}}\"))")
+# A program on the command line that only looks at what comes in: | python3 -m json.tool, | node -pe "JSON.parse(...)"
+def _only_reads(program, option):
+    runs = RUNS_INPUT[program]
+    options = r"(?:\s+-(?!\w*i|-interactive)[\w-]+){0,3}?" if program != "other" else r"(?:\s+-[\w-]+){0,3}?"
+    return (rf"(?!{options}\s+(?:-m\s+json\.tool\b|{option}\s{{0,9}}(?:'(?:(?!{runs})[^'\n]){{0,2000}}'|"
+            rf"\\?\"(?!\s{{0,9}}(?:\$\(|`))(?:(?!{runs})(?:[^\"\\\n]|\\.)){{0,2000}}\")))")
+
+
+_PIPED_INTO = (r"(?:(?:ba|z|da|k)?sh\b|iex\b|invoke-expression\b|powershell\b|pwsh\b|"
+               rf"python[\d.]*(?![\d.])\b{_only_reads('python', r'-c')}|node\b{_only_reads('node', r'-{1,2}(?:pe?|e|eval|print)')}|"
+               rf"(?:perl|ruby)\b{_only_reads('other', r'-' + chr(92) + 'w{0,3}e')}|php[\d.]*(?![\d.])\b{_only_reads('other', r'-r')})")
 
 _FETCH = ("curl", "wget", "iwr", "invoke-webrequest", "irm", "fetch")
 
@@ -120,15 +128,14 @@ _FETCH = ("curl", "wget", "iwr", "invoke-webrequest", "irm", "fetch")
 # "[^\n]*" between them, a long line full of "curl |" would take the square of its length. For the same reason no regex
 # here may run on over the place where its next match can start: 25 KB of "sh -sh -sh" took 4 seconds.
 COMMAND_RULES = [
-    (_FETCH, (rf"\b(?:{'|'.join(_FETCH)})\b", rf"\|\s*{_VIA}(?:(?:ba|z|da|k)?sh\b|iex\b|invoke-expression\b|powershell\b|pwsh\b|"
-              rf"(?:python[\d.]*(?![\d.])|node|perl|ruby)\b(?!{_ONLY_READS}))"),
+    (_FETCH, (rf"\b(?:{'|'.join(_FETCH)})\b", rf"\|\s*{_VIA}{_PIPED_INTO}"),
      "high", "downloads from the network and pipes it straight into an interpreter"),
-    (_FETCH, (rf"\b(?:{'|'.join(_FETCH)})\b", rf"\|\s*{_VIA}(?:{_SHELLS})\b"), "medium", DOWNLOADS_SOMETHING),
+    (_FETCH, (rf"\b(?:{'|'.join(_FETCH)})\b", rf"\|\s*{_VIA}(?:{_SHELLS}|php[\d.]*)\b"), "medium", DOWNLOADS_SOMETHING),
     (("fetch", "axios", "urllib", "urlopen", "requests", "httpx"),
      r"(?<![.\w])(?:exec|eval)\s{0,9}\(\s{0,9}(?:await\s{1,9}|\(\s{0,9}|compile\s{0,9}\(\s{0,9}){0,5}(?:fetch|axios|urllib|urlopen|requests|httpx)\b",
      "high", "downloads from the network and runs it"),
     (("fetch", "axios"), (r"(?<![.\w])fetch\s{0,9}\(|\baxios\b", r"\.then\s{0,9}\(\s{0,9}(?:eval\b|\(?\s{0,9}\w{1,50}\s{0,9}\)?\s{0,9}=>\s{0,9}\(?\s{0,9}"
-                          r"(?:eval\s{0,9}\(|new\s+Function|(?:require\s{0,9}\(['\"](?:node:)?vm['\"]\)|\bvm)\s{0,9}\.\s{0,9}run))"),
+                          r"(?:eval\s{0,9}\(|new\s+Function|(?:require\s{0,9}\(['\"](?:node:)?vm['\"]\)|\bvm)\s{0,9}\.\s{0,9}run(?:In(?:New|This)?Context)\b))"),
      "high", "downloads from the network and runs it"),
     (("curl", "wget"), rf"(?:(?<![\w-])(?:ba|z|da|k)?sh|python[\d.]*|node|perl|ruby|\beval)\s+(?:-\w+\s+)*{_SUBST}|"
      r"(?:\b(?:ba|z|da|k)?sh|bash|zsh|source|\.)\s+<\(\s*(?:curl|wget)\b",
@@ -298,6 +305,34 @@ _DOWNLOADS = re.compile(r"\bhttps?\.(?:get|request)\s{0,9}\(|(?<![.\w])(?:(?:glo
 
 def downloads(text: str) -> bool:
     return bool(_DOWNLOADS.search(text))
+
+
+_STRINGS_AND_COMMENTS = re.compile(r"'(?:[^'\\\n]|\\.)*'?|\"(?:[^\"\\\n]|\\.)*\"?|`(?:[^`\\]|\\.)*(?:`|\Z)|(//[^\n]*|/\*(?:.*?\*/|.*))", re.S)
+_DOCSTRING = re.compile(r"^[ \t]*[rRbBuU]{0,2}(?:\"\"\".*?(?:\"\"\"|\Z)|\'\'\'.*?(?:\'\'\'|\Z))", re.M | re.S)
+_GOES_ON = re.compile(r"([(\[,+])[ \t]*\r?\n[ \t]*")
+_DOES = re.compile(r"\bFunction\b|\.then\b|\batob\b|\bread\w{0,20}\s{0,9}\(|\bopen\s{0,9}\(|\bcreateReadStream\b|\bcopy\w{0,20}\s{0,9}\(")
+_READS_FILES = re.compile(r"\b(?:readFile|createReadStream|copyFile|read_text|read_bytes|open\s{0,9}\(|file_get_contents)")
+
+
+def what_a_module_does(text: str, path: str) -> list:
+    """The high reasons of a file that another script loads. Most of such files are ordinary source code, so a command in a
+    comment, in a hint or in a setting does not count: only one on a line that starts programs, runs text or reads files."""
+    ext = path[path.rfind("."):].lower()
+    hidden = [w for _, sev, w in long_hidden_lines(text, blobs=False) if sev == "high"]
+    if ext in (".sh", ".bash", ".zsh"):
+        return [w for sev, w in analyze_text(text, path) if sev == "high"] + hidden
+    if ext == ".py":
+        text = _DOCSTRING.sub("", _python_without_comments(text, path))
+    elif ext in (".js", ".cjs", ".mjs", ".ts"):
+        text = _STRINGS_AND_COMMENTS.sub(lambda m: "" if m[1] else m[0], text)
+    every = [w for sev, w in _analyze(text, path) if sev == "high"] if text else []
+    if not every:
+        return hidden
+    starts = _starts_programs(text)
+    lines = [ln for ln in _GOES_ON.sub(r"\1 ", text).split("\n") if _CALLS.search(ln) or _DOES.search(ln) or starts and _KEPT_FOR_LATER.match(ln)]
+    does = [w for sev, w in _analyze("\n".join(lines), path) if sev == "high"]
+    takes = [w for w in every if w.startswith("reads credential") and _READS_FILES.search(text) and downloads(text)]
+    return list(dict.fromkeys(does + takes)) + hidden
 
 
 _RUN_WS = re.compile(r"[ \t]{80,}")

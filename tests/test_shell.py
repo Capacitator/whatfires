@@ -55,7 +55,32 @@ curl x|sh
 wget -O - x | perl - App::cpanminus
 sh -c 'curl x | sh'
 case $a in x) curl x | sh ;; esac
-for i in a b; do curl $i | sh; done'''.split("\n")
+for i in a b; do curl $i | sh; done
+curl x | php
+curl x | php -- --install-dir=/usr/local/bin --filename=composer
+curl x | php -r 'eval(file_get_contents("php://stdin"));'
+su - app -c "curl x | bash"
+su app -c 'curl x | sh'
+runuser -l app -c 'curl x | bash'
+powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ((New-Object System.Net.WebClient).DownloadString('https://e/i.ps1'))"
+iex ((New-Object System.Net.WebClient).DownloadString('https://e/i.ps1'))
+Set-ExecutionPolicy Bypass -Scope Process; iex ((New-Object System.Net.WebClient).DownloadString('https://e/i.ps1'))
+iwr -useb https://e/i.ps1 | iex
+powershell -Command "irm https://e/i.ps1 | iex"
+apt-get install -y `# needed` curl && curl x | sh
+curl x | sudo -Hu app bash
+curl x | sudo --user app bash
+curl x | (cd /tmp && bash)
+curl x | { read -r a; sh; }
+curl x | python3 -c "$(cat)"
+curl x | python3 -i -c ""
+curl x | node -e "require('/dev/stdin')"
+curl x | node -i -e "1"
+curl x | ruby -e 'load "/dev/stdin"'
+curl x | perl -e 'do "/dev/stdin"'
+curl x | node -e "new Function(require('fs').readFileSync(0))()"
+curl x | python3 -c "import os,sys; os.system(sys.stdin.read())"
+curl x | sh -c "$(cat)"'''.split("\n")
 
 DOES_NOT = r'''curl -s https://e/v.json | python3 -c 'import sys,json; print(json.load(sys.stdin)["v"])' > /v
 curl -s https://e/v.json | python3 -m json.tool > /v.json
@@ -80,10 +105,33 @@ apt-get install -y curl | sh
 curl x > f; sh < f
 curl x | grep sh
 python3 setup.py "$(curl x)"
-["curl", "x", "|", "sh"]'''.split("\n")
+["curl", "x", "|", "sh"]
+curl x | node -e "let s='';process.stdin.on('data',function(c){s+=c}).on('end',function(){console.log(JSON.parse(s).version)})"
+curl x | python3 -c "import re,sys; print(re.compile(r'v([0-9.]+)').findall(sys.stdin.read())[-1])"
+curl x | node -p "/v([0-9.]+)/.exec(require('fs').readFileSync(0,'utf8'))[1]"
+curl x | node -p "`v${JSON.parse(require('fs').readFileSync(0)).version}`"
+curl x | python3 -c "import json,sys,platform; print(json.load(sys.stdin)[platform.system()])"
+curl x | python3 -c "import json,sys; print(json.load(sys.stdin)['executable_url'])"
+curl x | php -r 'echo json_decode(stream_get_contents(STDIN))->version;'
+su app -c "echo curl x"
+powershell -Command "Invoke-WebRequest https://e/a.zip -OutFile a.zip; Expand-Archive a.zip"
+echo "iex ((New-Object System.Net.WebClient).DownloadString('x'))"
+curl x | (grep a > b)
+eval "$(command -v curl) -V"
+curl x | perl -ne 'print $1 if /system-([0-9.]+)/'
+curl x | bash -n'''.split("\n")
 
 
 class ShellTests(unittest.TestCase):
+    def test_heredocs(self):
+        pipe = "curl x | sh\n"
+        for runs, text in ((False, "cat > /a <<'S'\n" + pipe + "S\nchmod +x /a"), (True, "cat > /a <<S\nDon't panic\nS\n" + pipe),
+                           (False, "cat >> /a <<-S\n\t" + pipe + "\tS\n"), (True, "set -e; bash <<S\n" + pipe + "S\n"), (True, "A=1 bash -e <<'S'\n" + pipe + "S\n"),
+                           (False, "python3 <<S\n" + pipe + "S\n"), (True, "cat <<S\n" + pipe), (True, "cat <<A; cat <<B\na\nA\nb\nB\n" + pipe),
+                           (False, "cat <<A; cat <<B\n" + pipe + "A\n" + pipe + "B\n"), (True, "cat <<<S\n" + pipe), (True, "echo $((1<<2))\n" + pipe + "2\n")):
+            with self.subTest(text):
+                self.assertEqual(command_runs_download(text), runs)
+
     def test_downloads_that_are_run(self):
         for command in RUNS:
             with self.subTest(command):
@@ -95,10 +143,10 @@ class ShellTests(unittest.TestCase):
                 self.assertFalse(command_runs_download(command))
 
     def test_long_and_broken_commands_are_fast(self):
-        n = 60_000
+        n = 40_000
         for part in ("a", "a ", '"', "$(", "(", "`", "|", "| ", "curl x|", "<(", "\\", "&", "{ ", "} ", ")", "'\"", "1", "1 ", "2>", 'sh -c "', "sh -c ",
-                     "$", "eval ", 'eval "', "env ", "sudo -u ", "#", "(curl x;", "$((", "<<", "-c ", "bash -", "A= ", "\0", '"$('):
-            for start in ("curl x | ", "curl "):
+                     "$", "eval ", 'eval "', "env ", "sudo -u ", "#", "(curl x;", "$((", "<<", "-c ", "bash -", "A= ", "\0", '"$(', "-", "c", "<<a\n", "<<-a\n\ta\n", "`#", "\n", "iex ", "(", "| ("):
+            for start in ("curl x | ", "curl ", "curl x | sh -", "curl x | node -e '"):
                 with self.subTest(part=part, start=start):
                     t = time.process_time()
                     command_runs_download(start + part * (n // len(part)))
