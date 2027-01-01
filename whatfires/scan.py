@@ -817,14 +817,34 @@ class Scanner:
                          find_line(text, k), "VS Code will run it when it inspects the project", f"{k}: {v}")
             if isinstance(v, str) and (re.search(r"(?:executablePath|shellPath|nodePath|binPath)$", k, re.I) or k == "git.path"):
                 if v.startswith(("./", "${workspaceFolder}", "${workspaceRoot}", "../")) or ("/" in v and not v.startswith(("/", "~", "$"))):
-                    self.add("medium" if k == "git.path" else "high", "open", "vscode-setting-exec", f"{k} points inside the repo", rel,
+                    later = self._installed_later(rel, v)
+                    self.add("medium" if k == "git.path" or later else "high", "open", "vscode-setting-exec", f"{k} points inside the repo", rel,
                              find_line(text, k), ignored if k == "git.path" else
+                             "the program is not in the repo now, the package manager puts it there; an editor feature or extension can run it then" if later else
                              "an editor feature or extension can run a program that ships with the repo", f"{k}: {v}")
         for plat in ("osx", "linux", "windows"):
             prof = data.get(f"terminal.integrated.automationProfile.{plat}")
             if isinstance(prof, dict) and prof.get("path"):
                 self.add("medium", "open", "vscode-terminal-profile", "custom automation terminal profile", rel,
                          find_line(text, f"automationProfile.{plat}"), "tasks run through a shell the repo chose", str(prof.get("path")))
+
+    def _installed_later(self, rel, value):
+        """Is this a program in a vendor/ or node_modules/ folder that does not come with the repo?"""
+        path = re.sub(r"^\$\{workspace(?:Folder|Root)\}/?|^\./", "", value)
+        m = re.match(r"((?:[\w@-][\w.@-]*/)*)(vendor|node_modules)/[\w.@/-]+$", path)
+        if not m or ".." in path:
+            return False
+        # ${workspaceFolder} is the folder that was opened: the root, or the one with this .vscode
+        for base in (self.root, *(self.root / rel).parents[:2]):
+            try:
+                names = os.listdir(base / m.group(1))
+            except FileNotFoundError:
+                continue
+            except OSError:
+                return False
+            if m.group(2) in (n.lower() for n in names):
+                return False
+        return True
 
     def package_json(self, rel):
         text = self.read(rel) or ""
@@ -1304,6 +1324,8 @@ class Scanner:
         if head.startswith(b"version https://git-lfs.github.com/spec"):
             return  # Git LFS pointer file, not a disguised payload
         printable = sum(1 for b in head if 32 <= b < 127 or b in (9, 10, 13))
+        if re.match(rb"\x80\x01..\x00\x00%!PS-AdobeFont-", head, re.S):
+            return  # an old PostScript font with the wrong name; no shell, Node or Python reads on after these bytes
         if len(head) < 64 and not re.search(rb"[(;={|<`$&]|\b(?:import|curl|wget|https?)\b", head):
             return  # an empty file or a placeholder, no room for a payload
         in_tests = bool(re.search(r"(?:^|/)(?:(?:[\w-]+-)?tests?|specs?|fixtures?|testdata|__\w+__)/", rel.lower()))

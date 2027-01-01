@@ -195,6 +195,19 @@ class VsCodeTests(unittest.TestCase):
         r = scan({".vscode/settings.json": '{"git.path": "./tools/git", "x.executablePath": "./tools/x"}'})
         self.assertEqual([(f.severity, "ignores" in f.detail) for f in r.findings], [("high", False), ("medium", True)])
 
+    def test_editor_program_from_a_package_manager(self):  # seen in ecamp/ecamp3
+        def level(value, **extra):
+            files = {"api/.vscode/settings.json": json.dumps({"x.executablePath": value}), **{k.replace("__", "/"): v for k, v in extra.items()}}
+            return [f.severity for f in scan(files).findings if f.rule == "vscode-setting-exec"]
+        for value in ("${workspaceFolder}/vendor/bin/php-cs-fixer", "./node_modules/.bin/eslint", "${workspaceFolder}/api/vendor/bin/x"):
+            self.assertEqual(level(value), ["medium"], value)
+        for value in ("${workspaceFolder}/tools/x", "./vendor/../tools/x", "vendor/..\\tools\\x", "./myvendor/x"):
+            self.assertEqual(level(value), ["high"], value)
+        # the folder comes with the repo, so its programs do too
+        self.assertEqual(level("./vendor/bin/x", api__vendor__bin__x="echo"), ["high"])
+        self.assertEqual(level("./vendor/bin/x", api__Vendor__bin__x="echo"), ["high"])
+        self.assertEqual(level("./vendor/bin/x", vendor__other="echo"), ["high"])
+
     def test_executable_path_inside_repo(self):
         r = scan({".vscode/settings.json": '{"php.validate.executablePath": "./bin/php"}'})
         self.assertIn("vscode-setting-exec", rules(r, "high"))
@@ -592,6 +605,14 @@ class OtherTests(unittest.TestCase):
     def test_real_binary_font_ok(self):
         r = scan({"a/font.woff2": b"wOF2" + bytes(range(256)) * 3})
         self.assertEqual(r.findings, [])
+
+    def test_old_postscript_font_with_the_wrong_name_ok(self):  # seen in akaunting/akaunting
+        font = b"%!PS-AdobeFont-1.0: Icons-Regular 1.017\n%%Title: Icons-Regular\n" + b"/FontInfo 9 dict dup begin\n" * 30
+        self.assertEqual(scan({"a/font.woff2": b"\x80\x01\xa5\x03\x00\x00" + font}).findings, [])
+        # without the exact bytes in front it is text that a program could run
+        for start in (b"", b"\x80\x01", b"#\x01\xa5\x03\x00\x00"):
+            with self.subTest(start):
+                self.assertIn("disguised-file", rules(scan({"a/font.woff2": start + font}), "high"))
 
     def test_png_ok(self):
         r = scan({"i.png": b"\x89PNG\r\n\x1a\n" + b"\x00" * 100})
